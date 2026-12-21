@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // gl3_image.c -- Quake 2 asset loading (PCX/TGA/WAL) and GL texture upload
 // for the modern OpenGL 3.3 core renderer. High-resolution replacement
 // textures (retexture packs) load via stb_image when a .png/.tga/.jpg

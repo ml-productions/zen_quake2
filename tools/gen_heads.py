@@ -1,3 +1,7 @@
+# Part of zen_quake2 by Len Mudgett (ML Productions).
+# Support this work: https://www.patreon.com/mlproductions
+# Source: https://github.com/ml-productions/zen_quake2
+
 # gen_heads.py -- carve per-monster severed-head models out of the retail MD2s.
 #
 # Quake 2 gibs every monster into the same generic head2 model; Quake 1 left

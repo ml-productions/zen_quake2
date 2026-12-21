@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // gl3_surf.c -- world (BSP brush) surface rendering. Builds one static VBO
 // from all world polygons at registration time and draws visible surfaces
 // with the 3D shader. (Lightmaps are added in a follow-up; this first cut

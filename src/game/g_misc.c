@@ -17,6 +17,12 @@ along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 */
+/*
+ * Distributed as part of zen_quake2, a modified Quake II port by
+ * Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
 // g_misc.c
 
 #include "g_local.h"
@@ -234,8 +240,36 @@ MonsterHeadModel
 The monster's own severed head (carved out of its model by
 tools/gen_heads.py, textured by its real skin), or NULL for things
 without one -- those fall back to the generic gib head.
+
+The heads are derived from the retail models, so they are not shipped:
+players generate them from their own pak0.pak. When the file isn't on
+disk, this returns NULL and the generic head is used instead.
 =================
 */
+static qboolean HeadModelExists (const char *path)
+{
+	char	name[MAX_OSPATH];
+	FILE	*f;
+	cvar_t	*game = gi.cvar ("game", "", 0);
+
+	if (*game->string)
+	{	// a mod dir may carry its own heads
+		Com_sprintf (name, sizeof(name), "%s/%s", game->string, path);
+		if ((f = fopen (name, "rb")) != NULL)
+		{
+			fclose (f);
+			return true;
+		}
+	}
+	Com_sprintf (name, sizeof(name), "%s/%s", GAMEVERSION, path);
+	if ((f = fopen (name, "rb")) != NULL)
+	{
+		fclose (f);
+		return true;
+	}
+	return false;
+}
+
 static const struct { const char *prefix; const char *dir; } head_dirs[] = {
 	{"monster_soldier",   "soldier"},
 	{"monster_infantry",  "infantry"},
@@ -275,7 +309,7 @@ char *MonsterHeadModel (edict_t *self)
 		{
 			Com_sprintf (path, sizeof(path),
 				"models/monsters/%s/head.md2", head_dirs[i].dir);
-			return path;
+			return HeadModelExists (path) ? path : NULL;
 		}
 	}
 	return NULL;

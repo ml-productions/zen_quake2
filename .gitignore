@@ -22,3 +22,7 @@ ctf/*.pak
 
 # Python tooling
 tools/__pycache__/
+
+# Monster heads are carved from the retail models -- generate locally
+# with tools/gen_heads.py, never commit them
+baseq2/models/monsters/**/head.md2

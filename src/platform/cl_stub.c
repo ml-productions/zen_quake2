@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 
 // cl_null.c -- this file can stub out the entire client system
 // for pure dedicated servers

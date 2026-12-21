@@ -1,12 +1,15 @@
 # Quake II — SDL3 / OpenGL 3.3 port
 
-A modern source port of id Software's **Quake II** (GPL release), rebuilt on
+[![Support on Patreon](https://img.shields.io/badge/Patreon-ML%20Productions-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/mlproductions)
+
+An **ML Productions** project. A modern source port of id Software's **Quake II** (GPL release), rebuilt on
 **SDL3** with a **from-scratch OpenGL 3.3 core** renderer. The engine, game
 logic, and file formats stay faithful to retail Quake II; the platform layer
 and renderer are new.
 
 Requires the retail `pak0.pak` (and `pak1`/`pak2` for the full game) — this
-repository contains only source code, no game assets.
+repository contains no id Software game data, only source code and the
+port's own newly made assets. It is free and open, and will stay that way.
 
 ---
 
@@ -95,7 +98,9 @@ layer) with full behavioural parity to id's `ref_gl`, plus modern additions:
 - **Trophy heads & gore** — gibbing a monster flings its *own* severed
   head, carved out of the monster's real model and textured with its real
   skin (`tools/gen_heads.py`, 17 monster species; soldier variants and
-  pain skins carry over). Heads tumble off in a random direction, settle
+  pain skins carry over). *Optional:* the heads are built from your own
+  `pak0.pak`, so they aren't in this repo. See "Optional: trophy heads"
+  under Running. Without them, monsters drop the standard Quake II gib head. Heads tumble off in a random direction, settle
   into a tipped or rolled resting pose when they land, and — like Quake 1
   — stay on the floor for the rest of the level while ordinary gibs
   vanish (capped; past the cap the oldest head makes way). Monsters whose
@@ -147,8 +152,8 @@ This builds five targets:
 Extras:
 
 - The `release_pak` target packs the repository's `baseq2/` tree (the
-  generated assets: heads, decals, flamer/kick models, fly sprites) into
-  `build/baseq2/pak1.pak` plus a manifest; development runs on the loose
+  generated assets: decals, flamer/kick models, fly sprites) into
+  `build/baseq2/pak9.pak` plus a manifest (trophy heads are never packed); development runs on the loose
   files, since paks shadow them.
 - Opt-in **Authenticode signing** of the exe and DLLs: configure with
   `-DQ2_SIGN_SHA1=<cert thumbprint>` (certificate store) or
@@ -165,6 +170,20 @@ quake2.exe +set deathmatch 1 +map q2dm1
 ```
 
 …then open the console and type `nemesis`.
+
+### Optional: trophy heads
+
+The per-monster severed heads are carved from the retail models, so they
+are not distributed. To generate them from your own copy, run this after
+`pak0.pak` is in `build/baseq2/`:
+
+```
+python tools/gen_heads.py
+```
+
+Then rebuild, or copy `baseq2/models/` into `build/baseq2/models/`. The
+game picks them up automatically, and when they're missing it falls
+back to the standard gib head.
 
 ---
 
@@ -242,11 +261,19 @@ and PCX HUD rendering — to confirm valid data is never rejected.
 
 ## Author
 
-Port authored and maintained by **Len Mudgett**.
+Port authored and maintained by **Len Mudgett** ([ML Productions](https://github.com/ml-productions)).
+
+## Support
+
+This port is free and always will be. ML Productions ports, decompiles and
+rebuilds the tools for classic games so they stay playable. If you'd like to
+help fund that work, you can join on
+[Patreon](https://www.patreon.com/mlproductions). Patrons get devlogs, a vote
+on which project comes next, early access to tools, and credits.
 
 ## License
 
-Quake II is licensed under the **GNU General Public License v2** (see id's
-`LICENSE`/`gnu.txt`). This port remains GPL-2 overall. Newly authored source
+Quake II is licensed under the **GNU General Public License v2** (see
+[`COPYING`](COPYING)). This port remains GPL-2 overall. Newly authored source
 files in this repository omit the per-file GPL header by preference; files
 adapted from the original id release retain theirs.

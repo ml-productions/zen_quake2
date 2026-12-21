@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // gl3_post.c -- scene framebuffer and post-processing for the GL 3.3
 // renderer. The 3D view renders into an offscreen FBO (optionally
 // multisampled and scaled by gl_renderscale); a final pass draws it to the

@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // gl3_draw.c -- 2D drawing (HUD, console, menus, cinematics) for the GL 3.3
 // renderer. Quads are streamed through one VBO with the 2D shader.
 

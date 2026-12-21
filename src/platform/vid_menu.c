@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // vid_menu.c -- the in-game Video options menu for the SDL/GL3 client.
 // Trimmed from win32/vid_menu.c: one renderer, no software/3Dfx driver
 // picker; extended with the gl3 renderer's modern-effect settings. Almost

@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // g_kick.c -- boot kick: a bindable melee move (console/bind "kick") that
 // plays a leg view animation, damages and shoves whatever the boot lands on,
 // and can punt buttons and barrels.

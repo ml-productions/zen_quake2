@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // gl3_main.c -- entry point and refexport table for the GL 3.3 renderer.
 // Stage 1: brings up the window/context and clears the screen. 2D, world and
 // model drawing are filled in incrementally; unimplemented entry points are

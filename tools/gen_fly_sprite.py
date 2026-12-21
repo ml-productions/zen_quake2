@@ -1,3 +1,7 @@
+# Part of zen_quake2 by Len Mudgett (ML Productions).
+# Support this work: https://www.patreon.com/mlproductions
+# Source: https://github.com/ml-productions/zen_quake2
+
 # gen_fly_sprite.py -- generate the corpse-flies sprite (Unreal-style).
 #
 # EF_FLIES corpses draw a swarm of these instead of id's black particle

@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // gl3_screenshot.c -- "screenshot" console command. Captures the back buffer
 // at end-of-frame (after drawing, before swap) so the image is exactly what
 // was rendered; front-buffer reads are unreliable under the Windows compositor.

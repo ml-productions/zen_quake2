@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // gl3_sky.c -- skybox rendering. Drawn as a full 6-face cube centered on the
 // viewer AFTER the opaque world, depth-forced to the far plane so it only
 // fills pixels no geometry claimed (sky brush surfaces aren't rasterized, so

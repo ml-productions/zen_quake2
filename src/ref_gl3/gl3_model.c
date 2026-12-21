@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // gl3_model.c -- model loading and caching for the modern OpenGL 3.3 renderer.
 // Ported from the original ref_gl (gl_model.c / gl_rsurf.c). The on-disk
 // formats and constants come from qfiles.h via gl3_local.h's include chain.

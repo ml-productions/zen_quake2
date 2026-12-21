@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // gl3_particles.c -- particle rendering (blaster bolts, blood, sparks, gib
 // trails). Particles come from the client each frame in
 // r_newrefdef.particles as {origin, palette color index, alpha}, and draw

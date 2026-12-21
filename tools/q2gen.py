@@ -1,3 +1,7 @@
+# Part of zen_quake2 by Len Mudgett (ML Productions).
+# Support this work: https://www.patreon.com/mlproductions
+# Source: https://github.com/ml-productions/zen_quake2
+
 # q2gen.py -- shared helpers for the asset generators in this directory.
 #
 # One home for the pieces every tool was carrying its own copy of: the

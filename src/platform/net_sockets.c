@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // net_sockets.c -- portable UDP networking: BSD sockets + WinSock2.
 // Replaces win32/net_wins.c and linux/net_udp.c. IPX is gone for good.
 

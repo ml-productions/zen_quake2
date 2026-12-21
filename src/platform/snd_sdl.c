@@ -1,3 +1,9 @@
+/*
+ * Part of zen_quake2 by Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
+
 // snd_sdl.c -- SNDDMA_* backend on top of SDL3 audio. The portable mixer
 // (snd_mix.c) paints 16-bit samples into our ring buffer (exposed as the
 // global dma_t); an SDL audio-stream pull callback drains the ring to the

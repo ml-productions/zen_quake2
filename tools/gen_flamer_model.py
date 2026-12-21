@@ -1,3 +1,7 @@
+# Part of zen_quake2 by Len Mudgett (ML Productions).
+# Support this work: https://www.patreon.com/mlproductions
+# Source: https://github.com/ml-productions/zen_quake2
+
 # gen_flamer_model.py -- generate the flamethrower view model (v_flamer) as a
 # Quake 2 MD2, plus its skin and HUD icon.
 #

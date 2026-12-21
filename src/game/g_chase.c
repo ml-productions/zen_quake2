@@ -17,6 +17,12 @@ along with this program; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 */
+/*
+ * Distributed as part of zen_quake2, a modified Quake II port by
+ * Len Mudgett (ML Productions).
+ * Support this work: https://www.patreon.com/mlproductions
+ * Source: https://github.com/ml-productions/zen_quake2
+ */
 #include "g_local.h"
 
 void UpdateChaseCam(edict_t *ent)
