@@ -1,5 +1,5 @@
 # Part of zen_quake2 by Len Mudgett (ML Productions).
-# Support this work: https://www.patreon.com/mlproductions
+# Support this work: https://www.patreon.com/cw/mlprod
 # Source: https://github.com/ml-productions/zen_quake2
 
 # gen_heads.py -- carve per-monster severed-head models out of the retail MD2s.

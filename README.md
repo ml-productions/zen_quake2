@@ -1,6 +1,6 @@
 # Quake II — SDL3 / OpenGL 3.3 port
 
-[![Support on Patreon](https://img.shields.io/badge/Patreon-ML%20Productions-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/mlproductions)
+[![Support on Patreon](https://img.shields.io/badge/Patreon-ML%20Productions-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/cw/mlprod)
 
 An **ML Productions** project. A modern source port of id Software's **Quake II** (GPL release), rebuilt on
 **SDL3** with a **from-scratch OpenGL 3.3 core** renderer. The engine, game
@@ -268,7 +268,7 @@ Port authored and maintained by **Len Mudgett** ([ML Productions](https://github
 This port is free and always will be. ML Productions ports, decompiles and
 rebuilds the tools for classic games so they stay playable. If you'd like to
 help fund that work, you can join on
-[Patreon](https://www.patreon.com/mlproductions). Patrons get devlogs, a vote
+[Patreon](https://www.patreon.com/cw/mlprod). Patrons get devlogs, a vote
 on which project comes next, early access to tools, and credits.
 
 ## License
