@@ -818,6 +818,52 @@ void SV_AddRotationalFriction (edict_t *ent)
 	}
 }
 
+/*
+=============
+M_FallingDamage
+
+Monsters take falling damage, measured the way the player's is (p_view.c
+P_FallingDamage): delta = impact speed squared * 0.0001, softened in water.
+Past 30 it hurts; at 55, the player's "fell far" threshold (a drop of about
+340 units), it kills. Kicking a monster off a high ledge is now fatal.
+Flyers, swimmers and corpses are exempt.
+=============
+*/
+static void M_FallingDamage (edict_t *ent, float fallspeed)
+{
+	float	delta;
+	int		damage;
+	vec3_t	dir = {0, 0, 1};
+
+	if (!(ent->svflags & SVF_MONSTER) || ent->health <= 0)
+		return;
+	if (ent->flags & (FL_FLY|FL_SWIM))
+		return;
+	if (fallspeed >= 0)
+		return;
+
+	delta = fallspeed * fallspeed * 0.0001;
+	if (ent->waterlevel == 3)
+		return;
+	if (ent->waterlevel == 2)
+		delta *= 0.25;
+	if (ent->waterlevel == 1)
+		delta *= 0.5;
+	if (delta <= 30)
+		return;
+
+	if (delta >= 55)	// the player's "fell far" threshold (~340 units): fatal
+		damage = ent->health;
+	else
+	{
+		damage = (int)((delta - 30) * 2);
+		if (damage < 1)
+			damage = 1;
+	}
+	T_Damage (ent, world, world, dir, ent->s.origin, vec3_origin,
+		damage, 0, DAMAGE_NO_ARMOR, MOD_FALLING);
+}
+
 void SV_Physics_Step (edict_t *ent)
 {
 	qboolean	wasonground;
@@ -827,6 +873,7 @@ void SV_Physics_Step (edict_t *ent)
 	float		friction;
 	edict_t		*groundentity;
 	int			mask;
+	float		fallspeed = 0;
 
 	// airborn monsters should always check for ground
 	if (!ent->groundentity)
@@ -911,6 +958,7 @@ void SV_Physics_Step (edict_t *ent)
 			mask = MASK_MONSTERSOLID;
 		else
 			mask = MASK_SOLID;
+		fallspeed = ent->velocity[2];	// impact speed, read before the move zeroes it
 		SV_FlyMove (ent, FRAMETIME, mask);
 
 		gi.linkentity (ent);
@@ -920,8 +968,11 @@ void SV_Physics_Step (edict_t *ent)
 
 		if (ent->groundentity)
 			if (!wasonground)
+			{
 				if (hitsound)
 					gi.sound (ent, 0, gi.soundindex("world/land.wav"), 1, 1, 0);
+				M_FallingDamage (ent, fallspeed);
+			}
 	}
 
 // regular thinking
