@@ -2187,9 +2187,9 @@ tank commander's head
 		Weapon_Converter,
 		"misc/w_pkup.wav",
 		"models/weapons/g_hyperb/tris.md2", EF_ROTATE,
-		"models/weapons/v_hyperb/tris.md2",
-/* icon */		"w_hyperblaster",
-/* pickup */	"Converter",
+		"models/weapons/v_dumbdumb/tris.md2",
+/* icon */		"w_dumbdumb",
+/* pickup */	"Dumb Dumb Gun",
 		0,
 		10,
 		"Cells",
@@ -2197,7 +2197,7 @@ tank commander's head
 		WEAP_HYPERBLASTER,
 		NULL,
 		0,
-/* precache */ "misc/lasfly.wav weapons/blastf1a.wav"
+/* precache */ "misc/lasfly.wav weapons/dumbdumb.wav"
 	},
 
 /*QUAKED weapon_taser (.3 .3 1) (-16 -16 -16) (16 16 16)
@@ -2210,8 +2210,8 @@ tank commander's head
 		Weapon_Taser,
 		"misc/w_pkup.wav",
 		"models/weapons/g_hyperb/tris.md2", EF_ROTATE,
-		"models/weapons/v_blast/tris.md2",
-/* icon */		"w_blaster",
+		"models/weapons/v_taser/tris.md2",
+/* icon */		"w_taser",
 /* pickup */	"Taser",
 		0,
 		5,

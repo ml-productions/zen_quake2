@@ -448,8 +448,8 @@ void CL_ParseMuzzleFlash (void)
 		break;
 	case MZ_BLASTER2:
 		dl->color[0] = 0;dl->color[1] = 1;dl->color[2] = 0;
-		// FIXME - different sound for blaster2 ??
-		S_StartSound (NULL, i, CHAN_WEAPON, S_RegisterSound("weapons/blastf1a.wav"), volume, ATTN_NORM, 0);
+		// only the Dumb Dumb Gun sends this in baseq2: its own boing
+		S_StartSound (NULL, i, CHAN_WEAPON, S_RegisterSound("weapons/dumbdumb.wav"), volume, ATTN_NORM, 0);
 		break;
 	case MZ_TRACKER:
 		// negative flashes handled the same in gl/soft until CL_AddDLights
