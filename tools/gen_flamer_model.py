@@ -21,10 +21,11 @@
 import math
 import struct
 
-from q2gen import ROOT, hash01, nearest_anorm
+from q2gen import ROOT, hash01, nearest_anorm, pickup_md2
 
 OUT_DIR = ROOT / "baseq2" / "models" / "weapons" / "v_flamer"
 PICS_DIR = ROOT / "baseq2" / "pics"
+PICKUP_DIR = ROOT / "baseq2" / "models" / "weapons" / "g_flamer"
 
 SKIN_NAME = b"models/weapons/v_flamer/skin.tga"
 SKIN_W, SKIN_H = 64, 64
@@ -319,3 +320,7 @@ if __name__ == "__main__":
     print(f"wrote {PICS_DIR / 'w_flamer.png'}")
     build_fuel_icon().save(PICS_DIR / "a_fuel.png")
     print(f"wrote {PICS_DIR / 'a_fuel.png'}")
+    PICKUP_DIR.mkdir(parents=True, exist_ok=True)
+    g = pickup_md2(verts, faces, SKIN_NAME, SKIN_W, SKIN_H)
+    (PICKUP_DIR / "tris.md2").write_bytes(g)
+    print(f"wrote {PICKUP_DIR / 'tris.md2'} ({len(g)} bytes, pickup)")

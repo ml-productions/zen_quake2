@@ -2,16 +2,22 @@
 # Support this work: https://www.patreon.com/cw/mlprod
 # Source: https://github.com/ml-productions/zen_quake2
 
-# gen_pak.py -- pack the port's NEW assets into a release pak.
+# gen_pak.py -- pack the port's NEW assets into release paks.
 #
 # The repo-root baseq2/ tree is the canonical manifest of every asset this
-# port adds on top of retail (generated models, decal/sprite textures, HUD
-# icons, ...). This packs that whole tree into build/baseq2/pak9.pak (the
-# engine auto-loads pak0..pak9) and writes a manifest listing beside it.
+# port adds on top of retail. It is split in two (the engine auto-loads
+# only pak0..pak9):
+#
+#   pak8.pak  content for new weapons and enemies: everything under
+#             models/, sound/ and pics/ (models, skins, sounds, HUD icons)
+#   pak9.pak  everything else: effect textures (decals) and sprites
+#
+# Each gets a manifest listing beside it.
 #
 # CAUTION for development: the engine searches paks BEFORE loose files, so
-# a stale pak9.pak SHADOWS freshly copied loose assets. Only generate this
-# for a release; delete build/baseq2/pak9.pak to go back to loose-file dev.
+# stale paks SHADOW freshly copied loose assets. Only generate these for a
+# release; delete build/baseq2/pak8.pak and pak9.pak to go back to
+# loose-file dev.
 #
 # Author: Len Mudgett
 
@@ -20,8 +26,15 @@ import sys
 from q2gen import ROOT, write_pak
 
 SRC = ROOT / "baseq2"
-OUT = ROOT / "build" / "baseq2" / "pak9.pak"
-MANIFEST = ROOT / "build" / "baseq2" / "pak9_manifest.txt"
+OUT_DIR = ROOT / "build" / "baseq2"
+
+CONTENT_DIRS = ("models", "sound", "pics")
+PAKS = (
+    ("pak8", "new weapon and enemy content (models, skins, sounds, icons)",
+     lambda rel: rel.split("/", 1)[0] in CONTENT_DIRS),
+    ("pak9", "effect textures and sprites",
+     lambda rel: rel.split("/", 1)[0] not in CONTENT_DIRS),
+)
 
 
 def main():
@@ -32,20 +45,28 @@ def main():
     if not files:
         sys.exit(f"no assets under {SRC}")
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        entries = write_pak(OUT, ((p.relative_to(SRC).as_posix().lower(),
-                                   p.read_bytes()) for p in files))
-    except ValueError as e:
-        sys.exit(str(e))
-    MANIFEST.write_text(
-        "# assets added by this port, packed into pak9.pak\n"
-        + "\n".join(f"{flen:>9}  {name}" for name, _f, flen in entries) + "\n")
-
-    total = sum(flen for _n, _f, flen in entries)
-    print(f"wrote {OUT}  ({len(entries)} files, {total/1024:.0f} KB)")
-    print(f"wrote {MANIFEST}")
-    print("NOTE: paks shadow loose files -- delete pak9.pak for loose-file dev.")
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    for name, what, wanted in PAKS:
+        picked = [(p.relative_to(SRC).as_posix().lower(), p) for p in files]
+        picked = [(rel, p) for rel, p in picked if wanted(rel)]
+        out = OUT_DIR / f"{name}.pak"
+        manifest = OUT_DIR / f"{name}_manifest.txt"
+        if not picked:
+            print(f"skipped {out} (nothing to pack)")
+            continue
+        try:
+            entries = write_pak(out, ((rel, p.read_bytes()) for rel, p in picked))
+        except ValueError as e:
+            sys.exit(str(e))
+        manifest.write_text(
+            f"# {what}, packed into {name}.pak\n"
+            + "\n".join(f"{flen:>9}  {n}" for n, _f, flen in entries)
+            + "\n")
+        total = sum(flen for _n, _f, flen in entries)
+        print(f"wrote {out}  ({len(entries)} files, {total/1024:.0f} KB)")
+        print(f"wrote {manifest}")
+    print("NOTE: paks shadow loose files -- delete pak8.pak and pak9.pak "
+          "for loose-file dev.")
 
 
 if __name__ == "__main__":
