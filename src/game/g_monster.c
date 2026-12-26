@@ -376,6 +376,17 @@ void M_SetEffects (edict_t *ent)
 	if (ent->health <= 0)
 		return;
 
+	if (ent->monsterinfo.aiflags & AI_ALLY)
+	{	// converted: steady green glow
+		ent->s.effects |= EF_COLOR_SHELL;
+		ent->s.renderfx |= RF_SHELL_GREEN;
+	}
+	if (ent->stun_time > level.time && (level.framenum & 1))
+	{	// tased: crackling blue flicker
+		ent->s.effects |= EF_COLOR_SHELL;
+		ent->s.renderfx |= RF_SHELL_BLUE;
+	}
+
 	if (ent->powerarmor_time > level.time)
 	{
 		if (ent->monsterinfo.power_armor_type == POWER_ARMOR_SCREEN)
@@ -451,6 +462,23 @@ void M_MoveFrame (edict_t *self)
 
 void monster_think (edict_t *self)
 {
+	// tased: frozen mid-move, twitching, until the current stops (skipping
+	// M_MoveFrame also skips the frame's attack function -- no firing back)
+	if (self->stun_time > level.time && self->health > 0)
+	{
+		self->nextthink = level.time + FRAMETIME;
+		self->s.angles[ROLL] = crandom () * 6;
+		M_CatagorizePosition (self);
+		M_WorldEffects (self);
+		M_SetEffects (self);
+		return;
+	}
+	if (self->stun_time)
+	{
+		self->stun_time = 0;
+		self->s.angles[ROLL] = 0;
+	}
+
 	M_MoveFrame (self);
 	if (self->linkcount != self->monsterinfo.linkcount)
 	{

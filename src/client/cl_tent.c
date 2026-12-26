@@ -983,6 +983,12 @@ void CL_ParseTEnt (void)
 			re.AddDecal (pos, NULL, 45.0f, DECAL_BFG);
 		break;
 
+	case TE_TASER:				// port: one live taser wire
+		MSG_ReadPos (&net_message, pos);
+		MSG_ReadPos (&net_message, pos2);
+		CL_TaserArc (pos, pos2);
+		break;
+
 	case TE_GRENADE_BOUNCE:		// launcher grenade scuffing a surface
 		MSG_ReadPos (&net_message, pos);
 		MSG_ReadDir (&net_message, dir);

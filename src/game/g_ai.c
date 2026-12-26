@@ -217,6 +217,8 @@ void ai_stand (edict_t *self, float dist)
 
 	if (ai_burning_panic (self, dist))
 		return;
+	if (Ally_Idle (self, dist, false))	// converted: hunt hostiles / follow
+		return;
 	if (ai_move_searching (self, dist))
 		return;
 	ai_check_corpses (self);
@@ -277,6 +279,8 @@ The monster is walking it's beat
 void ai_walk (edict_t *self, float dist)
 {
 	if (ai_burning_panic (self, dist))
+		return;
+	if (Ally_Idle (self, dist, true))
 		return;
 	if (ai_move_searching (self, dist))
 		return;
@@ -528,7 +532,7 @@ static void G_AlertNearby (edict_t *self)
 	{
 		if (e == self || !(e->svflags & SVF_MONSTER) || e->health <= 0)
 			continue;
-		if (e->enemy || (e->monsterinfo.aiflags & (AI_GOOD_GUY | AI_COMBAT_POINT)))
+		if (e->enemy || (e->monsterinfo.aiflags & (AI_GOOD_GUY | AI_COMBAT_POINT | AI_ALLY)))
 			continue;
 		if (e->spawnflags & 1)		// ambush: waits for its own sighting
 			continue;
@@ -602,7 +606,22 @@ checked each frame.  This means multi player games will have slightly
 slower noticing monsters.
 ============
 */
+static qboolean FindTarget_Player (edict_t *self);
+
 qboolean FindTarget (edict_t *self)
+{
+	// converted monsters pick fights with hostile monsters, never players
+	if (self->monsterinfo.aiflags & AI_ALLY)
+		return Ally_FindTarget (self);
+
+	if (FindTarget_Player (self))
+		return true;
+
+	// nothing better to do: go after a turncoat in view
+	return Hostile_SpotAlly (self);
+}
+
+static qboolean FindTarget_Player (edict_t *self)
 {
 	edict_t		*client;
 	qboolean	heardit;
@@ -1140,6 +1159,16 @@ void ai_run (edict_t *self, float dist)
 	if (ai_burning_panic (self, dist))
 		return;
 
+	// an ally whose target is gone heads back to its owner
+	if ((self->monsterinfo.aiflags & AI_ALLY)
+		&& (!self->enemy || !self->enemy->inuse || self->enemy->health <= 0
+			|| (self->enemy->svflags & SVF_DEADMONSTER)))
+	{
+		self->enemy = NULL;
+		Ally_Follow (self, dist);
+		return;
+	}
+
 	// if we're going to a combat point, just proceed
 	if (self->monsterinfo.aiflags & AI_COMBAT_POINT)
 	{
@@ -1238,6 +1267,15 @@ void ai_run (edict_t *self, float dist)
 		}
 
 		M_MoveToGoal (self, dist);
+		return;
+	}
+
+	// an ally that lost sight of its target doesn't track it down the
+	// player trail: it regroups with its owner and picks the next one
+	if (self->monsterinfo.aiflags & AI_ALLY)
+	{
+		self->enemy = NULL;
+		Ally_Follow (self, dist);
 		return;
 	}
 

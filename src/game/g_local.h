@@ -152,6 +152,8 @@ typedef enum
 #define AI_FALLBACK_DONE		0x00040000	// one retreat per life
 #define AI_FEARLESS				0x00080000	// bosses: no fear, no retreat,
 											// exempt from the volley ration
+#define AI_ALLY					0x00100000	// converted by the converter: fights
+											// for its owner (g_ally.c)
 
 //monster attack state
 #define AS_STRAIGHT				1
@@ -521,6 +523,7 @@ extern	int	body_armor_index;
 #define MOD_HIT				32
 #define MOD_TARGET_BLASTER	33
 #define MOD_FLAMER			34
+#define MOD_TASER			35
 #define MOD_FRIENDLY_FIRE	0x8000000
 
 extern	int	meansOfDeath;
@@ -774,6 +777,20 @@ void fire_bfg (edict_t *self, vec3_t start, vec3_t dir, int damage, int speed, f
 void fire_flame (edict_t *self, vec3_t start, vec3_t dir, int damage, int speed);
 
 //
+// g_ally.c
+//
+qboolean G_IsAlly (edict_t *ent);
+qboolean G_IsBoss (edict_t *ent);
+void fire_convert (edict_t *self, vec3_t start, vec3_t dir, int speed);
+qboolean Ally_FindTarget (edict_t *self);
+qboolean Ally_Idle (edict_t *self, float dist, qboolean walking);
+void Ally_Follow (edict_t *self, float dist);
+qboolean Hostile_SpotAlly (edict_t *self);
+void Taser_Shoot (edict_t *ent, vec3_t start, vec3_t forward, vec3_t right, vec3_t up);
+qboolean Taser_Maintain (edict_t *ent, vec3_t start, vec3_t forward);
+void Taser_Release (edict_t *ent);
+
+//
 // g_ptrail.c
 //
 void PlayerTrail_Init (void);
@@ -990,6 +1007,14 @@ struct gclient_s
 	int			weapon_sound;
 
 	// boot kick (g_kick.c)
+	// taser (g_ally.c): the two darts are stuck in taser_target at
+	// taser_ofs (relative to its origin) while the trigger is held
+	edict_t		*taser_target;
+	vec3_t		taser_ofs[2];
+	int			taser_drain;		// frame counter for cell use
+	qboolean	taser_rearm;		// shot ended with the trigger held:
+								// no new darts until it is released
+
 	qboolean	kicking;			// leg animation owns the view model
 	int			kick_start;			// level.framenum the kick began
 	int			kick_wait;			// no new kick before this framenum
@@ -1062,6 +1087,8 @@ struct edict_s
 	float		burnfinished;	// level.time the fire goes out
 	float		burn_tick;		// next damage tick
 	edict_t		*burn_attacker;	// who lit it (kill credit)
+
+	float		stun_time;		// monsters: frozen by the taser until then
 
 	float		death_time;		// monsters: level.time of death; an idle
 								// ally that sees a fresh corpse goes

@@ -54,6 +54,10 @@ edict_t *medic_FindDeadMonster (edict_t *self)
 	edict_t	*ent = NULL;
 	edict_t	*best = NULL;
 
+	// a converted medic doesn't raise the enemy's dead
+	if (self->monsterinfo.aiflags & AI_ALLY)
+		return NULL;
+
 	while ((ent = findradius(ent, self->s.origin, 1024)) != NULL)
 	{
 		if (ent == self)

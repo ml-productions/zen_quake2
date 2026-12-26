@@ -92,7 +92,8 @@ static int WaveCountMonsters (void)
 	{
 		e = &g_edicts[i];
 		if (e->inuse && (e->svflags & SVF_MONSTER) && e->health > 0
-			&& !(e->svflags & SVF_DEADMONSTER))
+			&& !(e->svflags & SVF_DEADMONSTER)
+			&& !(e->monsterinfo.aiflags & AI_ALLY))	// turncoats don't hold up the wave
 			n++;
 	}
 	return n;

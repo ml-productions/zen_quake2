@@ -362,6 +362,10 @@ void ClientObituary (edict_t *self, edict_t *inflictor, edict_t *attacker)
 				message = "was burned to a crisp by";
 				message2 = "'s flamethrower";
 				break;
+			case MOD_TASER:
+				message = "rode the lightning from";
+				message2 = "'s taser";
+				break;
 			case MOD_RAILGUN:
 				message = "was railed by";
 				break;

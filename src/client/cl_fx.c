@@ -1338,6 +1338,83 @@ CL_BlasterTrail
 
 ===============
 */
+/*
+===============
+CL_TaserArc
+
+port: one taser wire carrying current -- a jagged polyline from the gun
+to the dart, re-randomised every server frame so it crackles.  White-hot
+core with a blue halo; the kinks are pinned at both ends.
+===============
+*/
+void CL_TaserArc (vec3_t start, vec3_t end)
+{
+	vec3_t		dir, side, up, prev, next, step;
+	float		len, seglen, t;
+	int			nseg, i, j, k, n;
+	cparticle_t	*p;
+	cdlight_t	*dl;
+
+	VectorSubtract (end, start, dir);
+	len = VectorNormalize (dir);
+	if (len < 1)
+		return;
+	PerpendicularVector (side, dir);
+	CrossProduct (dir, side, up);
+
+	nseg = (int)(len / 24.0f) + 2;
+	VectorCopy (start, prev);
+	for (i = 1; i <= nseg; i++)
+	{
+		t = (float)i / nseg;
+		VectorMA (start, len * t, dir, next);
+		if (i < nseg)
+		{	// kink amplitude peaks mid-wire
+			float amp = 7.0f * sinf (t * (float)M_PI);
+			VectorMA (next, crand () * amp, side, next);
+			VectorMA (next, crand () * amp, up, next);
+		}
+
+		VectorSubtract (next, prev, step);
+		seglen = VectorLength (step);
+		n = (int)(seglen / 2.5f) + 1;
+		VectorScale (step, 1.0f / n, step);
+		for (k = 0; k < n; k++)
+		{
+			// the first stretch is right in front of the camera, where
+			// point sprites balloon into a white smear: start a bit out
+			if ((i - 1 + (float)k / n) * len / nseg < 16.0f)
+				continue;
+			if (!free_particles)
+				return;
+			p = free_particles;
+			free_particles = p->next;
+			p->next = active_particles;
+			active_particles = p;
+
+			p->time = cl.time;
+			p->color = (rand () & 3) ? 0x0d + (rand () & 2) : 0x74 + (rand () & 7);
+			for (j = 0; j < 3; j++)
+			{
+				p->org[j] = prev[j] + step[j] * k + crand () * 0.6f;
+				p->vel[j] = crand () * 3;
+				p->accel[j] = 0;
+			}
+			p->alpha = 1.0f;
+			p->alphavel = -1.0f / (0.12f + frand () * 0.06f);
+		}
+		VectorCopy (next, prev);
+	}
+
+	// the dart end glows blue
+	dl = CL_AllocDlight (0);
+	VectorCopy (end, dl->origin);
+	dl->radius = 90 + (rand () & 31);
+	dl->minlight = 32;
+	dl->die = cl.time + 120;
+	dl->color[0] = 0.4f; dl->color[1] = 0.6f; dl->color[2] = 1.0f;
+}
+
 void CL_BlasterTrail (vec3_t start, vec3_t end)
 {
 	vec3_t		move;

@@ -162,7 +162,12 @@ void Killed (edict_t *targ, edict_t *inflictor, edict_t *attacker, int damage, v
 	if ((targ->svflags & SVF_MONSTER) && (targ->deadflag != DEAD_DEAD))
 	{
 //		targ->svflags |= SVF_DEADMONSTER;	// now treat as a different content type
-		if (!(targ->monsterinfo.aiflags & AI_GOOD_GUY))
+		if (targ->monsterinfo.aiflags & AI_ALLY)
+		{	// already counted when it was converted (G_MakeAlly); drop
+			// the owner link so the corpse stops ignoring the player's shots
+			targ->owner = NULL;
+		}
+		else if (!(targ->monsterinfo.aiflags & AI_GOOD_GUY))
 		{
 			level.killed_monsters++;
 			if (coop->value && attacker->client)
@@ -401,6 +406,31 @@ void M_ReactToDamage (edict_t *targ, edict_t *attacker)
 	if (attacker == targ || attacker == targ->enemy)
 		return;
 
+	// converted allies shrug off their own side and fight back at hostiles
+	if (targ->monsterinfo.aiflags & AI_ALLY)
+	{
+		if (attacker->client || (attacker->monsterinfo.aiflags & AI_ALLY))
+			return;
+		if (targ->enemy && targ->enemy->inuse && targ->enemy->health > 0
+			&& visible (targ, targ->enemy))
+			return;		// busy with a target it can see
+		targ->enemy = attacker;
+		if (!(targ->monsterinfo.aiflags & AI_DUCKED))
+			FoundTarget (targ);
+		return;
+	}
+
+	// a hostile hit by a turncoat always turns on it
+	if ((attacker->svflags & SVF_MONSTER) && (attacker->monsterinfo.aiflags & AI_ALLY))
+	{
+		if (targ->enemy && targ->enemy->client)
+			targ->oldenemy = targ->enemy;
+		targ->enemy = attacker;
+		if (!(targ->monsterinfo.aiflags & AI_DUCKED))
+			FoundTarget (targ);
+		return;
+	}
+
 	// if we are a good guy monster and our attacker is a player
 	// or another good guy, do not get mad at them
 	if (targ->monsterinfo.aiflags & AI_GOOD_GUY)
@@ -485,6 +515,13 @@ void T_Damage (edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 	int			te_sparks;
 
 	if (!targ->takedamage)
+		return;
+
+	// converted allies and the players they fight for can't hurt each other
+	// (G_IsAlly is false for the dead, so corpses still gib)
+	if (targ != attacker && attacker
+		&& ((G_IsAlly (attacker) && (targ->client || G_IsAlly (targ)))
+			|| (G_IsAlly (targ) && attacker->client)))
 		return;
 
 	// friendly fire avoidance

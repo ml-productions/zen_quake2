@@ -1027,6 +1027,132 @@ void Weapon_Flamethrower_Fire (edict_t *ent)
 		ent->client->weapon_sound = 0;
 }
 
+/*
+======================================================================
+
+CONVERTER
+
+One slow green bolt; a monster it hits turns and fights on your side
+(g_ally.c).  Uses the hyperblaster's cells and view model.
+
+======================================================================
+*/
+
+void Weapon_Converter_Fire (edict_t *ent)
+{
+	vec3_t	start, forward, right, offset;
+
+	AngleVectors (ent->client->v_angle, forward, right, NULL);
+	VectorSet (offset, 24, 8, ent->viewheight - 8);
+	P_ProjectSource (ent->client, ent->s.origin, offset, forward, right, start);
+
+	VectorScale (forward, -2, ent->client->kick_origin);
+	ent->client->kick_angles[0] = -2;
+
+	fire_convert (ent, start, forward, 1000);
+
+	gi.WriteByte (svc_muzzleflash);
+	gi.WriteShort (ent - g_edicts);
+	gi.WriteByte (MZ_BLASTER2 | is_silenced);
+	gi.multicast (ent->s.origin, MULTICAST_PVS);
+
+	PlayerNoise (ent, start, PNOISE_WEAPON);
+
+	if (! ( (int)dmflags->value & DF_INFINITE_AMMO ) )
+		ent->client->pers.inventory[ent->client->ammo_index] -= ent->client->pers.weapon->quantity;
+
+	ent->client->ps.gunframe++;
+}
+
+void Weapon_Converter (edict_t *ent)
+{
+	// hyperblaster frames: raise 0-5, fire 6-20, idle 21-49, lower 50-53.
+	// One shot at frame 6; the barrel spin-down (7-20) is the refire delay.
+	static int	pause_frames[]	= {0};
+	static int	fire_frames[]	= {6, 0};
+
+	Weapon_Generic (ent, 5, 20, 49, 53, pause_frames, fire_frames, Weapon_Converter_Fire);
+}
+
+/*
+======================================================================
+
+TASER
+
+Two darts on wires (hitscan).  While the trigger is held and the wires
+are intact the target is shocked every frame and, if it's a monster,
+frozen in place.  Uses cells and the blaster's view model.
+
+======================================================================
+*/
+
+void Weapon_Taser_Fire (edict_t *ent)
+{
+	vec3_t	start, forward, right, up, offset;
+
+	AngleVectors (ent->client->v_angle, forward, right, up);
+	VectorSet (offset, 16, 7, ent->viewheight - 8);
+	P_ProjectSource (ent->client, ent->s.origin, offset, forward, right, start);
+
+	if (ent->client->ps.gunframe == 5)
+	{	// trigger pulled: the darts fly
+		if (! ( (int)dmflags->value & DF_INFINITE_AMMO ) )
+			ent->client->pers.inventory[ent->client->ammo_index] -= ent->client->pers.weapon->quantity;
+		Taser_Shoot (ent, start, forward, right, up);
+		ent->client->kick_angles[0] = -1.5f;
+
+		ent->client->anim_priority = ANIM_ATTACK;
+		if (ent->client->ps.pmove.pm_flags & PMF_DUCKED)
+		{
+			ent->s.frame = FRAME_crattak1 - 1;
+			ent->client->anim_end = FRAME_crattak9;
+		}
+		else
+		{
+			ent->s.frame = FRAME_attack1 - 1;
+			ent->client->anim_end = FRAME_attack8;
+		}
+		ent->client->ps.gunframe++;
+		return;
+	}
+
+	if (ent->client->taser_target && (ent->client->buttons & BUTTON_ATTACK)
+		&& Taser_Maintain (ent, start, forward))
+	{	// hold the gun shaking between frames 6 and 7 while it buzzes
+		ent->client->kick_origin[0] = crandom () * 0.35f;
+		ent->client->kick_origin[2] = crandom () * 0.35f;
+		ent->client->ps.gunframe = (ent->client->ps.gunframe == 6) ? 7 : 6;
+		return;
+	}
+
+	Taser_Release (ent);
+	if (ent->client->buttons & BUTTON_ATTACK)
+		ent->client->taser_rearm = true;
+	ent->client->ps.gunframe++;
+}
+
+void Weapon_Taser (edict_t *ent)
+{
+	// blaster frames: raise 0-4, fire 5-8, idle 9-52, lower 53-55
+	static int	pause_frames[]	= {19, 32, 0};
+	static int	fire_frames[]	= {5, 6, 7, 8, 0};
+
+	if (!(ent->client->buttons & BUTTON_ATTACK))
+		ent->client->taser_rearm = false;
+
+	if (ent->client->taser_rearm)
+	{	// last shot ended with the trigger still down: hide it until released
+		int	saved = ent->client->buttons;
+
+		ent->client->buttons &= ~BUTTON_ATTACK;
+		ent->client->latched_buttons &= ~BUTTON_ATTACK;
+		Weapon_Generic (ent, 4, 8, 52, 55, pause_frames, fire_frames, Weapon_Taser_Fire);
+		ent->client->buttons = saved;
+		return;
+	}
+	Weapon_Generic (ent, 4, 8, 52, 55, pause_frames, fire_frames, Weapon_Taser_Fire);
+}
+
 void Weapon_Flamethrower (edict_t *ent)
 {
 	// frame layout comes from tools/gen_flamer_model.py frame_offsets():

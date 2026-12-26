@@ -460,6 +460,10 @@ void ReadClient (FILE *f, gclient_t *client)
 	{
 		ReadField (f, field, (byte *)client);
 	}
+
+	// client state is saved across level changes, so a stuck taser dart
+	// would point into the wrong level's edicts: always load released
+	client->taser_target = NULL;
 }
 
 /*

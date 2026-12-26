@@ -982,7 +982,8 @@ typedef enum
 	TE_FLECHETTE,
 //ROGUE
 	TE_GRENADE_BOUNCE,		// port: launcher grenade scuffs the wall it bounces off
-	TE_BLOOD_POOL			// port: growing blood pool under a dying monster
+	TE_BLOOD_POOL,			// port: growing blood pool under a dying monster
+	TE_TASER				// port: taser wire arc (start, end)
 } temp_event_t;
 
 #define SPLASH_UNKNOWN		0

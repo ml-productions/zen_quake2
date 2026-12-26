@@ -37,6 +37,8 @@ void Weapon_Machinegun (edict_t *ent);
 void Weapon_Chaingun (edict_t *ent);
 void Weapon_HyperBlaster (edict_t *ent);
 void Weapon_Flamethrower (edict_t *ent);
+void Weapon_Converter (edict_t *ent);
+void Weapon_Taser (edict_t *ent);
 void Weapon_RocketLauncher (edict_t *ent);
 void Weapon_Grenade (edict_t *ent);
 void Weapon_GrenadeLauncher (edict_t *ent);
@@ -2173,6 +2175,52 @@ tank commander's head
 		NULL,
 		AMMO_FUEL,
 /* precache */ ""
+	},
+
+/*QUAKED weapon_converter (.3 .3 1) (-16 -16 -16) (16 16 16)
+*/
+	{
+		"weapon_converter",
+		Pickup_Weapon,
+		Use_Weapon,
+		Drop_Weapon,
+		Weapon_Converter,
+		"misc/w_pkup.wav",
+		"models/weapons/g_hyperb/tris.md2", EF_ROTATE,
+		"models/weapons/v_hyperb/tris.md2",
+/* icon */		"w_hyperblaster",
+/* pickup */	"Converter",
+		0,
+		10,
+		"Cells",
+		IT_WEAPON|IT_STAY_COOP,
+		WEAP_HYPERBLASTER,
+		NULL,
+		0,
+/* precache */ "misc/lasfly.wav weapons/blastf1a.wav"
+	},
+
+/*QUAKED weapon_taser (.3 .3 1) (-16 -16 -16) (16 16 16)
+*/
+	{
+		"weapon_taser",
+		Pickup_Weapon,
+		Use_Weapon,
+		Drop_Weapon,
+		Weapon_Taser,
+		"misc/w_pkup.wav",
+		"models/weapons/g_hyperb/tris.md2", EF_ROTATE,
+		"models/weapons/v_blast/tris.md2",
+/* icon */		"w_blaster",
+/* pickup */	"Taser",
+		0,
+		5,
+		"Cells",
+		IT_WEAPON|IT_STAY_COOP,
+		WEAP_BLASTER,
+		NULL,
+		0,
+/* precache */ "medic/medatck2.wav medic/medatck3.wav medic/medatck5.wav world/electro.wav"
 	},
 
 	// end of list marker
