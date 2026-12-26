@@ -138,6 +138,14 @@ void	Menu_SetStatusBar( menuframework_s *s, const char *string );
 void	Menu_SlideItem( menuframework_s *s, int dir );
 int		Menu_TallySlots( menuframework_s *menu );
 
+// mouse support (qmenu.c): the framework drawn this frame, hit testing,
+// and the click/drag handlers M_Keydown routes mouse buttons to
+extern menuframework_s *menu_active;
+void	*Menu_ItemAtPoint( menuframework_s *m, int x, int y, int *index );
+void	Menu_MouseSlider( menuslider_s *s, int x );
+void	Menu_MouseSpin( menulist_s *s, int x );
+void	Menu_StartDrag( menuslider_s *s );
+
 void	 Menu_DrawString( int, int, const char * );
 void	 Menu_DrawStringDark( int, int, const char * );
 void	 Menu_DrawStringR2L( int, int, const char * );

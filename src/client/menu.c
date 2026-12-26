@@ -114,6 +114,7 @@ void M_PushMenu ( void (*draw) (void), const char *(*key) (int k) )
 
 	m_drawfunc = draw;
 	m_keyfunc = key;
+	menu_active = NULL;		// set again by the new menu's Menu_Draw
 
 	m_entersound = true;
 
@@ -139,6 +140,7 @@ void M_PopMenu (void)
 
 	m_drawfunc = m_layers[m_menudepth].draw;
 	m_keyfunc = m_layers[m_menudepth].key;
+	menu_active = NULL;
 
 	if (!m_menudepth)
 		M_ForceMenuOff ();
@@ -388,6 +390,23 @@ MAIN MENU
 #define	MAIN_ITEMS	5
 
 
+static int		m_main_rect[MAIN_ITEMS][4];	// x0 y0 x1 y1 of each button
+static qboolean	m_main_rects;
+static unsigned	m_main_hover_seq;
+
+static int M_Main_ItemAtPoint( int x, int y )
+{
+	int i;
+
+	if ( !m_main_rects )
+		return -1;
+	for ( i = 0; i < MAIN_ITEMS; i++ )
+		if ( x >= m_main_rect[i][0] && x < m_main_rect[i][2]
+			&& y >= m_main_rect[i][1] && y < m_main_rect[i][3] )
+			return i;
+	return -1;
+}
+
 void M_Main_Draw (void)
 {
 	int i;
@@ -419,6 +438,27 @@ void M_Main_Draw (void)
 	ystart = ( viddef.height / 2 - 110 );
 	xoffset = ( viddef.width - widest + 70 ) / 2;
 
+	// remember where the buttons are for the mouse; hovering selects
+	for ( i = 0; names[i] != 0; i++ )
+	{
+		re.DrawGetPicSize( &w, &h, names[i] );
+		m_main_rect[i][0] = xoffset - 30;
+		m_main_rect[i][1] = ystart + i * 40 + 6;
+		m_main_rect[i][2] = xoffset + w + 10;
+		m_main_rect[i][3] = ystart + i * 40 + 40;
+	}
+	m_main_rects = true;
+	if ( in_menu_seq != m_main_hover_seq )
+	{
+		m_main_hover_seq = in_menu_seq;
+		i = M_Main_ItemAtPoint( in_menu_mx, in_menu_my );
+		if ( i >= 0 && i != m_main_cursor )
+		{
+			m_main_cursor = i;
+			S_StartLocalSound( menu_move_sound );
+		}
+	}
+
 	for ( i = 0; names[i] != 0; i++ )
 	{
 		if ( i != m_main_cursor )
@@ -428,7 +468,6 @@ void M_Main_Draw (void)
 	strcat( litname, "_sel" );
 	re.DrawPic( xoffset, ystart + m_main_cursor * 40 + 13, litname );
 
-	M_DrawCursor( xoffset - 25, ystart + m_main_cursor * 40 + 11, (int)(cls.realtime / 100)%NUM_CURSOR_FRAMES );
 
 	re.DrawGetPicSize( &w, &h, "m_main_plaque" );
 	re.DrawPic( xoffset - 30 - w, ystart, "m_main_plaque" );
@@ -691,10 +730,9 @@ static void M_FindKeysForCommand (char *command, int *twokeys)
 
 static void KeyCursorDrawFunc( menuframework_s *menu )
 {
+	// the highlight bar shows the selection; only mark "press a key now"
 	if ( bind_grab )
 		re.DrawChar( menu->x, menu->y + menu->cursor * 9, '=' );
-	else
-		re.DrawChar( menu->x, menu->y + menu->cursor * 9, 12 + ( ( int ) ( Sys_Milliseconds() / 250 ) & 1 ) );
 }
 
 static void DrawKeyBindingFunc( void *self )
@@ -4003,6 +4041,7 @@ void M_Draw (void)
 	else
 		re.DrawFadeScreen ();
 
+	menu_active = NULL;		// Menu_Draw sets it if this menu is a framework
 	m_drawfunc ();
 
 	// delay playing the enter sound until after the
@@ -4021,9 +4060,115 @@ void M_Draw (void)
 M_Keydown
 =================
 */
+static void M_FeedKey (int key)
+{
+	const char *s;
+
+	if (m_keyfunc)
+		if ( ( s = m_keyfunc( key ) ) != 0 )
+			S_StartLocalSound( ( char * ) s );
+}
+
+/*
+=================
+M_MouseKey
+
+Mouse buttons and wheel in the menus. Clicks are turned into the keys the
+menu already understands (enter, arrows, escape) and fed through its own
+key function, so every menu's side effects (apply video changes, save the
+player name, ...) happen exactly as with the keyboard. Returns false to
+let a key through untouched.
+=================
+*/
+static qboolean M_MouseKey (int key)
+{
+	menuframework_s	*m = menu_active;
+	menucommon_s	*item;
+	int				idx;
+
+	if (key != K_MOUSE1 && key != K_MOUSE2 && key != K_MWHEELUP && key != K_MWHEELDOWN)
+		return false;
+	if (bind_grab)
+		return false;		// the keys menu is capturing the next key, mouse too
+
+	if (key == K_MOUSE2)
+	{	// right click backs out, like escape
+		M_FeedKey (K_ESCAPE);
+		return true;
+	}
+
+	if (m_drawfunc == M_Main_Draw)
+	{
+		if (key == K_MOUSE1)
+		{
+			idx = M_Main_ItemAtPoint (in_menu_mx, in_menu_my);
+			if (idx >= 0)
+			{
+				m_main_cursor = idx;
+				M_FeedKey (K_ENTER);
+			}
+		}
+		else
+			M_FeedKey (key == K_MWHEELUP ? K_UPARROW : K_DOWNARROW);
+		return true;
+	}
+
+	if (m_drawfunc == M_Quit_Draw)
+	{
+		if (key == K_MOUSE1)
+			M_FeedKey ('y');
+		return true;
+	}
+
+	if (!m)
+		return false;		// not a framework menu: keep the old behaviour
+
+	item = Menu_ItemAtPoint (m, in_menu_mx, in_menu_my, &idx);
+
+	if (key == K_MWHEELUP || key == K_MWHEELDOWN)
+	{	// wheel adjusts a slider/choice under the pointer, else scrolls rows
+		menucommon_s *target = item ? item : (menucommon_s *)Menu_ItemAtCursor (m);
+
+		if (item)
+			m->cursor = idx;
+		if (target && (target->type == MTYPE_SLIDER || target->type == MTYPE_SPINCONTROL))
+			M_FeedKey (key == K_MWHEELUP ? K_RIGHTARROW : K_LEFTARROW);
+		else
+			M_FeedKey (key == K_MWHEELUP ? K_UPARROW : K_DOWNARROW);
+		return true;
+	}
+
+	if (!item)
+		return true;		// clicked on nothing
+
+	m->cursor = idx;
+	switch (item->type)
+	{
+	case MTYPE_ACTION:
+		M_FeedKey (K_ENTER);
+		break;
+	case MTYPE_FIELD:		// focus it; typing goes there now
+		S_StartLocalSound (menu_move_sound);
+		break;
+	case MTYPE_SLIDER:
+		Menu_MouseSlider ((menuslider_s *)item, in_menu_mx);
+		Menu_StartDrag ((menuslider_s *)item);
+		S_StartLocalSound (menu_move_sound);
+		break;
+	case MTYPE_SPINCONTROL:
+		Menu_MouseSpin ((menulist_s *)item, in_menu_mx);
+		S_StartLocalSound (menu_move_sound);
+		break;
+	}
+	return true;
+}
+
 void M_Keydown (int key)
 {
 	const char *s;
+
+	if (M_MouseKey (key))
+		return;
 
 	if (m_keyfunc)
 		if ( ( s = m_keyfunc( key ) ) != 0 )

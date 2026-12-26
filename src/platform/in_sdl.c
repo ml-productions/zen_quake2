@@ -18,6 +18,9 @@ static qboolean	input_active;		// window has focus and we own input
 static int		mouse_dx, mouse_dy;
 
 static cvar_t	*in_mouse;
+
+int				in_menu_mx, in_menu_my;	// see input.h
+unsigned		in_menu_seq;
 cvar_t			*in_joystick;	// global: the controls menu externs this
 static cvar_t	*m_filter;
 
@@ -115,6 +118,17 @@ static int IN_TranslateKey (const SDL_KeyboardEvent *ev)
 	}
 }
 
+// window coordinates -> 2D virtual coordinates (the menus' space)
+static void IN_SetMenuPointer (SDL_Window *win, float x, float y)
+{
+	int		ww, wh;
+
+	if (!win || !SDL_GetWindowSize (win, &ww, &wh) || ww <= 0 || wh <= 0)
+		return;
+	in_menu_mx = (int)(x * viddef.width / ww);
+	in_menu_my = (int)(y * viddef.height / wh);
+}
+
 static void IN_ActivateMouse (qboolean grab)
 {
 	SDL_Window *win = SDL_GL_GetCurrentWindow();
@@ -123,6 +137,14 @@ static void IN_ActivateMouse (qboolean grab)
 	SDL_SetWindowRelativeMouseMode (win, grab);
 	mouse_dx = mouse_dy = 0;
 	mouse_active = grab;
+
+	if (!grab)
+	{	// pointer is free again: start the menus from where it really is
+		float	x, y;
+
+		SDL_GetMouseState (&x, &y);
+		IN_SetMenuPointer (win, x, y);
+	}
 }
 
 /*
@@ -195,6 +217,12 @@ void IN_Update (void)
 			{
 				mouse_dx += (int)ev.motion.xrel;
 				mouse_dy += (int)ev.motion.yrel;
+			}
+			else
+			{
+				IN_SetMenuPointer (SDL_GetWindowFromID (ev.motion.windowID),
+					ev.motion.x, ev.motion.y);
+				in_menu_seq++;
 			}
 			break;
 

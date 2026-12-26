@@ -40,6 +40,7 @@ static void	 Slider_Draw( menuslider_s *s );
 static void	 SpinControl_DoEnter( menulist_s *s );
 static void	 SpinControl_Draw( menulist_s *s );
 static void	 SpinControl_DoSlide( menulist_s *s, int dir );
+static qboolean Item_Rect( menucommon_s *it, int *x0, int *y0, int *x1, int *y1 );
 
 #define RCOLUMN_OFFSET  16
 #define LCOLUMN_OFFSET -16
@@ -52,6 +53,18 @@ extern viddef_t viddef;
 
 #define Draw_Char re.DrawChar
 #define Draw_Fill re.DrawFill
+
+// palette indices for the form widgets (id palette: 0-15 is the grey ramp)
+#define FIELD_WELL			0		// text field background
+#define FIELD_EDGE			6		// text field border
+#define FIELD_EDGE_FOCUS	14		// ... while it has the cursor
+#define ROW_HILITE			3		// bar behind the selected row
+
+#define SLIDER_RANGE 10
+
+menuframework_s		*menu_active;	// framework drawn this frame (see M_Draw)
+static menuslider_s	*menu_drag;		// slider following the held mouse button
+static unsigned		menu_hover_seq;	// last pointer move acted on
 
 void Action_DoEnter( menuaction_s *a )
 {
@@ -91,7 +104,6 @@ qboolean Field_DoEnter( menufield_s *f )
 
 void Field_Draw( menufield_s *f )
 {
-	int i;
 	char tempbuffer[128]="";
 
 	if ( f->generic.name )
@@ -99,16 +111,18 @@ void Field_Draw( menufield_s *f )
 
 	strncpy( tempbuffer, f->buffer + f->visible_offset, f->visible_length );
 
-	Draw_Char( f->generic.x + f->generic.parent->x + 16, f->generic.y + f->generic.parent->y - 4, 18 );
-	Draw_Char( f->generic.x + f->generic.parent->x + 16, f->generic.y + f->generic.parent->y + 4, 24 );
+	{	// boxed input: dark well, 1px border that lights up when focused
+		int bx = f->generic.x + f->generic.parent->x + 16;
+		int by = f->generic.y + f->generic.parent->y - 3;
+		int bw = ( f->visible_length + 2 ) * 8;
+		int bh = 14;
+		int edge = ( Menu_ItemAtCursor( f->generic.parent ) == f ) ? FIELD_EDGE_FOCUS : FIELD_EDGE;
 
-	Draw_Char( f->generic.x + f->generic.parent->x + 24 + f->visible_length * 8, f->generic.y + f->generic.parent->y - 4, 20 );
-	Draw_Char( f->generic.x + f->generic.parent->x + 24 + f->visible_length * 8, f->generic.y + f->generic.parent->y + 4, 26 );
-
-	for ( i = 0; i < f->visible_length; i++ )
-	{
-		Draw_Char( f->generic.x + f->generic.parent->x + 24 + i * 8, f->generic.y + f->generic.parent->y - 4, 19 );
-		Draw_Char( f->generic.x + f->generic.parent->x + 24 + i * 8, f->generic.y + f->generic.parent->y + 4, 25 );
+		Draw_Fill( bx, by, bw, bh, FIELD_WELL );
+		Draw_Fill( bx, by, bw, 1, edge );
+		Draw_Fill( bx, by + bh - 1, bw, 1, edge );
+		Draw_Fill( bx, by, 1, bh, edge );
+		Draw_Fill( bx + bw - 1, by, 1, bh, edge );
 	}
 
 	Menu_DrawString( f->generic.x + f->generic.parent->x + 24, f->generic.y + f->generic.parent->y, tempbuffer );
@@ -352,6 +366,35 @@ void Menu_Draw( menuframework_s *menu )
 {
 	int i;
 	menucommon_s *item;
+	int x0, y0, x1, y1;
+	extern int keydown[];
+
+	menu_active = menu;
+
+	// the pointer moved: whatever row it is over becomes the selection
+	if ( in_menu_seq != menu_hover_seq )
+	{
+		menu_hover_seq = in_menu_seq;
+		if ( Menu_ItemAtPoint( menu, in_menu_mx, in_menu_my, &i ) && i != menu->cursor )
+		{
+			menu->cursor = i;
+			S_StartLocalSound( "misc/menu2.wav" );
+		}
+	}
+
+	// dragging a slider: follow the pointer until the button comes up
+	if ( menu_drag )
+	{
+		if ( keydown[K_MOUSE1] && menu_drag->generic.parent == menu )
+			Menu_MouseSlider( menu_drag, in_menu_mx );
+		else
+			menu_drag = NULL;
+	}
+
+	// selection bar behind the current row
+	item = Menu_ItemAtCursor( menu );
+	if ( item && Item_Rect( item, &x0, &y0, &x1, &y1 ) )
+		Draw_Fill( x0, y0, x1 - x0, y1 - y0, ROW_HILITE );
 
 	/*
 	** draw contents
@@ -391,17 +434,7 @@ void Menu_Draw( menuframework_s *menu )
 	{
 		menu->cursordraw( menu );
 	}
-	else if ( item && item->type != MTYPE_FIELD )
-	{
-		if ( item->flags & QMF_LEFT_JUSTIFY )
-		{
-			Draw_Char( menu->x + item->x - 24 + item->cursor_offset, menu->y + item->y, 12 + ( ( int ) ( Sys_Milliseconds()/250 ) & 1 ) );
-		}
-		else
-		{
-			Draw_Char( menu->x + item->cursor_offset, menu->y + item->y, 12 + ( ( int ) ( Sys_Milliseconds()/250 ) & 1 ) );
-		}
-	}
+	// no blinking cursor glyph: the highlight bar marks the selected row
 
 	if ( item )
 	{
@@ -608,8 +641,6 @@ void Slider_DoSlide( menuslider_s *s, int dir )
 		s->generic.callback( s );
 }
 
-#define SLIDER_RANGE 10
-
 void Slider_Draw( menuslider_s *s )
 {
 	int	i;
@@ -664,6 +695,17 @@ void SpinControl_Draw( menulist_s *s )
 							s->generic.y + s->generic.parent->y, 
 							s->generic.name );
 	}
+	{	// < value > : the arrows are what the mouse clicks
+		const char *v = s->itemnames[s->curvalue];
+		const char *nl = strchr( v, '\n' );
+		int len = nl ? ( int )( nl - v ) : ( int )strlen( v );
+		int x = s->generic.x + s->generic.parent->x;
+		int y = s->generic.y + s->generic.parent->y;
+		int lit = ( Menu_ItemAtCursor( s->generic.parent ) == s ) ? 0 : 128;
+
+		Draw_Char( x + 4, y, '<' + lit );
+		Draw_Char( x + RCOLUMN_OFFSET + len * 8 + 4, y, '>' + lit );
+	}
 	if ( !strchr( s->itemnames[s->curvalue], '\n' ) )
 	{
 		Menu_DrawString( RCOLUMN_OFFSET + s->generic.x + s->generic.parent->x, s->generic.y + s->generic.parent->y, s->itemnames[s->curvalue] );
@@ -678,3 +720,147 @@ void SpinControl_Draw( menulist_s *s )
 	}
 }
 
+/*
+=======================================================================
+
+MOUSE
+
+=======================================================================
+*/
+
+/*
+** Item_Rect
+**
+** Screen rectangle an item answers the mouse in: its label (drawn right to
+** left ending 16px left of the item's x) plus its value column. Separators
+** are not clickable.
+*/
+static qboolean Item_Rect( menucommon_s *it, int *x0, int *y0, int *x1, int *y1 )
+{
+	int bx = it->x + it->parent->x;
+	int by = it->y + it->parent->y;
+	int namelen = it->name ? ( int )strlen( it->name ) : 0;
+	int label = bx - 8 - namelen * 8 - 4;	// left edge of a right-aligned label
+
+	// QMF_GRAYED is only a dark label in id's menus (every key-binding row
+	// has it) and the keyboard can still select those rows, so it doesn't
+	// stop the mouse either
+	*y0 = by - 1;
+	*y1 = by + 9;
+
+	switch ( it->type )
+	{
+	case MTYPE_ACTION:
+		if ( it->flags & QMF_LEFT_JUSTIFY )
+		{
+			*x0 = bx + LCOLUMN_OFFSET - 4;
+			*x1 = bx + LCOLUMN_OFFSET + namelen * 8 + 4;
+		}
+		else
+		{
+			*x0 = label;
+			*x1 = bx - 4;
+		}
+		if ( it->ownerdraw )
+			*x1 += 160;		// owner-drawn value column (key bindings)
+		return true;
+
+	case MTYPE_FIELD:
+		*x0 = namelen ? label : bx + 12;
+		*x1 = bx + 16 + ( ( ( menufield_s * ) it )->visible_length + 2 ) * 8 + 4;
+		*y0 = by - 4;
+		*y1 = by + 12;
+		return true;
+
+	case MTYPE_SLIDER:
+		*x0 = label;
+		*x1 = bx + RCOLUMN_OFFSET + ( SLIDER_RANGE + 2 ) * 8 + 4;
+		return true;
+
+	case MTYPE_SPINCONTROL:
+		{
+			const char **n;
+			int maxlen = 0;
+
+			for ( n = ( ( menulist_s * ) it )->itemnames; *n; n++ )
+			{
+				const char *nl = strchr( *n, '\n' );
+				int len = nl ? ( int )( nl - *n ) : ( int )strlen( *n );
+
+				if ( len > maxlen )
+					maxlen = len;
+				if ( nl )
+					*y1 = by + 19;	// two-line values
+			}
+			*x0 = namelen ? label : bx;
+			*x1 = bx + RCOLUMN_OFFSET + maxlen * 8 + 16;
+		}
+		return true;
+	}
+	return false;
+}
+
+void *Menu_ItemAtPoint( menuframework_s *m, int x, int y, int *index )
+{
+	int i, x0, y0, x1, y1;
+
+	for ( i = 0; i < m->nitems; i++ )
+	{
+		menucommon_s *it = ( menucommon_s * ) m->items[i];
+
+		if ( !Item_Rect( it, &x0, &y0, &x1, &y1 ) )
+			continue;
+		if ( x >= x0 && x < x1 && y >= y0 && y < y1 )
+		{
+			if ( index )
+				*index = i;
+			return it;
+		}
+	}
+	return NULL;
+}
+
+// put the slider's value where the pointer is on its track
+void Menu_MouseSlider( menuslider_s *s, int x )
+{
+	int track = s->generic.x + s->generic.parent->x + RCOLUMN_OFFSET + 8;
+	float frac = ( x - track - 4 ) / ( float )( ( SLIDER_RANGE - 1 ) * 8 );
+	float v;
+
+	if ( frac < 0 )
+		frac = 0;
+	if ( frac > 1 )
+		frac = 1;
+	v = ( float )( int )( s->minvalue + frac * ( s->maxvalue - s->minvalue ) + 0.5f );
+	if ( v == s->curvalue )
+		return;
+	s->curvalue = v;
+	if ( s->generic.callback )
+		s->generic.callback( s );
+}
+
+void Menu_StartDrag( menuslider_s *s )
+{
+	menu_drag = s;
+}
+
+// click on a spin control: the left arrow steps back, anywhere else steps
+// forward and wraps, so clicking the value cycles through every choice
+void Menu_MouseSpin( menulist_s *s, int x )
+{
+	int n = 0;
+	int bx = s->generic.x + s->generic.parent->x;
+
+	while ( s->itemnames[n] )
+		n++;
+	if ( !n )
+		return;
+
+	if ( x >= bx && x < bx + RCOLUMN_OFFSET - 2 )	// on the '<'
+		s->curvalue = ( s->curvalue > 0 ) ? s->curvalue - 1 : 0;
+	else
+		s->curvalue = ( s->curvalue + 1 < n ) ? s->curvalue + 1 : 0;
+
+	if ( s->generic.callback )
+		s->generic.callback( s );
+}

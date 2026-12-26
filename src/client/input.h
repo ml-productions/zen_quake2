@@ -38,3 +38,9 @@ void IN_Move (usercmd_t *cmd);
 // add additional movement on top of the keyboard move cmd
 
 void IN_Activate (qboolean active);
+
+// menu pointer while the mouse is free (menus/console): position in 2D
+// virtual (viddef) coordinates; in_menu_seq bumps on every move, so menus
+// can tell a real hover from a pointer that is just resting somewhere
+extern int		in_menu_mx, in_menu_my;
+extern unsigned	in_menu_seq;
