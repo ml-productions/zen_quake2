@@ -161,3 +161,100 @@ def pickup_md2(verts, faces, skin_name, skin_w, skin_h, length=26.0):
         1, len(verts), sbase, num_tris, num_glcmds, 1,
         ofs_skins, ofs_st, ofs_tris, ofs_frames, ofs_glcmds, ofs_end)
     return header + skins + st + tris + frame + glcmds
+
+
+# ---------------------------------------------------------------- lofts
+
+def smooth_rings(rings, sub):
+    """Catmull-Rom extra rings between loft stations, so a 5-ring profile
+    bends instead of kinking. rings: [(pts, dirs)], all the same size.
+    The stations themselves are kept, ends are clamped."""
+    n = len(rings)
+    if sub <= 1 or n < 3:
+        return rings
+
+    def cr(a, b, c, d, t):
+        return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t
+                      + (3 * b - a - 3 * c + d) * t * t * t)
+
+    out = []
+    for i in range(n - 1):
+        r0, r1, r2, r3 = (rings[max(0, min(n - 1, j))] for j in (i - 1, i, i + 1, i + 2))
+        out.append(r1)
+        for s in range(1, sub):
+            t = s / sub
+            pts, dirs = [], []
+            for k in range(len(r1[0])):
+                pts.append(tuple(cr(r0[0][k][j], r1[0][k][j], r2[0][k][j],
+                                    r3[0][k][j], t) for j in range(3)))
+                d = [r1[1][k][j] * (1 - t) + r2[1][k][j] * t for j in range(3)]
+                l = math.sqrt(sum(c * c for c in d)) or 1.0
+                dirs.append(tuple(c / l for c in d))
+            out.append((pts, dirs))
+    out.append(rings[-1])
+    return out
+
+
+# ---------------------------------------------------------------- skins
+#
+# numpy painting for the 512px weapon skins. u runs round a loft ring, so
+# noise tiles in u to hide the seam; v runs along the loft.
+
+def _np():
+    import numpy
+    return numpy
+
+
+def hash_np(ix, iy, salt=0):
+    """hash01 over integer arrays."""
+    np = _np()
+    h = (ix.astype(np.uint64) * np.uint64(374761393)
+         + iy.astype(np.uint64) * np.uint64(668265263)
+         + np.uint64((salt * 2246822519) & 0xFFFFFFFF)) & np.uint64(0xFFFFFFFF)
+    h = ((h ^ (h >> np.uint64(13))) * np.uint64(1274126177)) & np.uint64(0xFFFFFFFF)
+    return ((h ^ (h >> np.uint64(16))) & np.uint64(0xFFFF)) / 65536.0
+
+
+def vnoise(u, v, fu, fv, salt=0):
+    """Smooth value noise, fu cells across u (tiles), fv cells along v."""
+    np = _np()
+    x, y = u * fu, v * fv
+    x0, y0 = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
+    tx, ty = x - x0, y - y0
+    tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+
+    def h(ix, iy):
+        return hash_np(np.mod(ix, fu), np.mod(iy, 1 << 20), salt)
+
+    a, b = h(x0, y0), h(x0 + 1, y0)
+    c, d = h(x0, y0 + 1), h(x0 + 1, y0 + 1)
+    return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty
+
+
+def fbm(u, v, fu, fv, octaves=4, salt=0):
+    """Summed octaves of vnoise, roughly 0..1."""
+    total, amp, norm = 0.0, 1.0, 0.0
+    for o in range(octaves):
+        total = total + amp * vnoise(u, v, fu << o, fv << o, salt + 17 * o)
+        norm += amp
+        amp *= 0.5
+    return total / norm
+
+
+def region_uv(img, region):
+    """(view into img, u, v) for a skin region (s0, t0, s1, t1)."""
+    np = _np()
+    h, w = img.shape[:2]
+    x0, y0 = int(region[0] * w), int(region[1] * h)
+    x1, y1 = int(region[2] * w), int(region[3] * h)
+    v, u = np.mgrid[0:y1 - y0, 0:x1 - x0].astype(float)
+    return img[y0:y1, x0:x1], u / (x1 - x0), v / (y1 - y0)
+
+
+def tga24(img):
+    """float RGB image (rows top-down, 0..255) -> uncompressed 24-bit TGA."""
+    np = _np()
+    h, w = img.shape[:2]
+    header = struct.pack("<BBB5B4H2B", 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, w, h, 24, 0)
+    px = np.clip(img, 0, 255).astype(np.uint8)[::-1, :, ::-1]   # bottom-up BGR
+    return header + np.ascontiguousarray(px).tobytes()

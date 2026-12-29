@@ -23,16 +23,21 @@
 import math
 import struct
 
-from q2gen import ROOT, hash01, nearest_anorm, pickup_md2
+from q2gen import (ROOT, hash01, nearest_anorm, pickup_md2, smooth_rings,
+                   fbm, vnoise, hash_np, region_uv, tga24)
 
 OUT_DIR = ROOT / "baseq2" / "models" / "weapons" / "v_dumbdumb"
 PICS_DIR = ROOT / "baseq2" / "pics"
 PICKUP_DIR = ROOT / "baseq2" / "models" / "weapons" / "g_dumbdumb"
 
 SKIN_NAME = b"models/weapons/v_dumbdumb/skin.tga"
-SKIN_W, SKIN_H = 64, 64
+SKIN_W, SKIN_H = 1024, 1024
+# size written in the md2 header and st table: the engine refuses skins
+# taller than 480 there, but draws with float UVs and takes the real size
+# from the image, so the big skin still loads at full resolution
+MD2_SKIN_W, MD2_SKIN_H = 256, 256
 MAX_SKINNAME = 64
-RING_N = 10
+RING_N = 24
 
 # ---------------------------------------------------------------- helpers
 
@@ -151,37 +156,37 @@ def sphere_z(cx, cy, cz, r, steps):
 
 # body: a fat egg, fullest just behind the middle -- short and chunky, no
 # barrel, so it reads nothing like the flamethrower's long tube
-body = add_loft([xring( 2.0, GUN_Y, GUN_Z, 1.2, tilt=-0.8),
+body = add_loft(smooth_rings([xring( 2.0, GUN_Y, GUN_Z, 1.2, tilt=-0.8),
                  xring( 3.2, GUN_Y, GUN_Z, 2.6, tilt=-0.45),
                  xring( 6.0, GUN_Y, GUN_Z, 3.2, tilt=-0.05),
                  xring( 9.0, GUN_Y, GUN_Z, 2.9, tilt=0.2),
-                 xring(11.2, GUN_Y, GUN_Z, 1.6, tilt=0.7)], R_BODY)
+                 xring(11.2, GUN_Y, GUN_Z, 1.6, tilt=0.7)], 3), R_BODY)
 add_cap(body[0], (-1, 0, 0), R_BODY)
 
 # two brass bands hugging the body
 for bx, br in ((4.4, 3.05), (8.6, 3.05)):
-    add_loft([xring(bx - 0.4, GUN_Y, GUN_Z, br - 0.25, tilt=-0.6),
+    add_loft(smooth_rings([xring(bx - 0.4, GUN_Y, GUN_Z, br - 0.25, tilt=-0.6),
               xring(bx - 0.15, GUN_Y, GUN_Z, br),
               xring(bx + 0.15, GUN_Y, GUN_Z, br),
-              xring(bx + 0.4, GUN_Y, GUN_Z, br - 0.25, tilt=0.6)], R_BRASS)
+              xring(bx + 0.4, GUN_Y, GUN_Z, br - 0.25, tilt=0.6)], 2), R_BRASS)
 
 # stubby neck into a wide brass dish with a green emitter face
 add_loft([xring(10.8, GUN_Y, GUN_Z, 1.1),
           xring(12.6, GUN_Y, GUN_Z, 1.0)], R_METAL)
-dish = add_loft([xring(12.4, GUN_Y, GUN_Z, 1.0, tilt=0.3),
+dish = add_loft(smooth_rings([xring(12.4, GUN_Y, GUN_Z, 1.0, tilt=0.3),
                  xring(13.6, GUN_Y, GUN_Z, 1.4, tilt=0.5),
-                 xring(14.4, GUN_Y, GUN_Z, 1.7, tilt=0.6)], R_BRASS)
+                 xring(14.4, GUN_Y, GUN_Z, 1.7, tilt=0.6)], 3), R_BRASS)
 add_cap(dish[-1], (1, 0, 0), R_BULB)
 
 # green knob in the middle of the dish (throbs per frame)
 BULB_C = (16.2, GUN_Y, GUN_Z)
-bulb = add_loft(sphere_x(*BULB_C, 2.1, 6), R_BULB, group="bulb")
+bulb = add_loft(sphere_x(*BULB_C, 2.1, 12), R_BULB, group="bulb")
 add_cap(bulb[0], (-1, 0, 0), R_BULB)
 add_cap(bulb[-1], (1, 0, 0), R_BULB)
 
 # glass goo dome on top of the body (pulses with the knob)
 DOME_C = (6.6, GUN_Y, GUN_Z + 2.7)
-dome = add_loft(sphere_z(*DOME_C, 1.5, 5), R_BULB, group="dome")
+dome = add_loft(sphere_z(*DOME_C, 1.5, 10), R_BULB, group="dome")
 add_cap(dome[0], (0, 0, -1), R_BULB)
 add_cap(dome[-1], (0, 0, 1), R_BULB)
 
@@ -252,7 +257,7 @@ def build_md2():
             glcmds += struct.pack("<ffi", uv[k][0], uv[k][1], idx[k])
             num_glcmds += 3
         for k in range(len(idx)):
-            st += struct.pack("<hh", int(uv[k][0]*SKIN_W), int(uv[k][1]*SKIN_H))
+            st += struct.pack("<hh", int(uv[k][0]*MD2_SKIN_W), int(uv[k][1]*MD2_SKIN_H))
         for k in range(1, len(idx) - 1):
             tris += struct.pack("<3h3h", idx[0], idx[k], idx[k+1],
                                 sbase, sbase+k, sbase+k+1)
@@ -282,7 +287,7 @@ def build_md2():
     ofs_end = ofs_glcmds + len(glcmds)
 
     header = struct.pack("<17i",
-        0x32504449, 8, SKIN_W, SKIN_H, framesize,
+        0x32504449, 8, MD2_SKIN_W, MD2_SKIN_H, framesize,
         1, NUM_XYZ, sbase, num_tris, num_glcmds, num_frames,
         ofs_skins, ofs_st, ofs_tris, ofs_frames, ofs_glcmds, ofs_end)
     return header + skins + st + tris + frames + glcmds
@@ -290,56 +295,112 @@ def build_md2():
 # ---------------------------------------------------------------- skin
 
 def build_skin_tga():
-    header = struct.pack("<BBB5B4H2B", 0, 0, 2, 0,0,0,0,0, 0, 0, SKIN_W, SKIN_H, 24, 0)
-    img = [[(60, 60, 62)] * SKIN_W for _ in range(SKIN_H)]
+    import numpy as np
+    # painted at 2x and averaged down, so hard-edged shapes come out smooth
+    img = np.zeros((SKIN_H * 2, SKIN_W * 2, 3))
+    img[:] = (40, 40, 42)
 
-    def fill(region, fn):
-        x0 = int(region[0]*SKIN_W); y0 = int(region[1]*SKIN_H)
-        x1 = int(region[2]*SKIN_W); y1 = int(region[3]*SKIN_H)
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                u = (x - x0) / max(1, x1 - x0 - 1)
-                v = (y - y0) / max(1, y1 - y0 - 1)
-                img[y][x] = fn(x, y, u, v)
+    # the alias pipeline runs intensity x2 + overbright: paint dark.
+    # u runs round each ring starting at the right side (0.25 bottom,
+    # 0.5 left, 0.75 top); v runs back to front.
 
-    # the alias pipeline runs intensity x2 + overbright: paint dark
-    def body(x, y, u, v):
-        d = 0.88 + 0.2 * hash01(x, y, 11)
-        if hash01(x // 3, y // 3, 12) < 0.05:
-            d *= 1.45                                # glossy toy-paint flecks
-        stripe = 1.25 if abs(v - 0.5) < 0.06 else 1.0   # cream racing stripe
-        if stripe > 1.0:
-            return (int(118 * d), int(104 * d), int(78 * d))
-        return (int(116 * d), int(22 * d), int(24 * d))
+    # body: glossy candy-red toy paint, cream racing stripe along the top,
+    # a screwed seam down the left flank and a star decal
+    px, u, v = region_uv(img, R_BODY)
+    mott = fbm(u, v, 8, 4, 4, salt=11)
+    col = np.empty(u.shape + (3,))
+    col[:] = (118, 20, 22)
+    col *= (0.78 + 0.34 * mott)[..., None]
+    # paint chipped at the ends and along the seam, primer grey underneath
+    seam_u = 0.40
+    du = np.abs(u - seam_u)
+    chip_n = fbm(u, v, 32, 16, 3, salt=12)
+    wear = np.maximum(np.maximum(0.10 - v, v - 0.90) / 0.10, 0) * 0.6
+    wear = wear + np.maximum(0.03 - du, 0) / 0.03 * 0.45
+    chipped = chip_n < wear * 0.9
+    col[chipped] = np.array((58, 54, 52)) * (0.8 + 0.4 * chip_n[chipped, None])
+    # lengthwise stripe on top with dark pinstripes either side
+    ds = np.abs(u - 0.75)
+    stripe = ds < 0.055
+    col[stripe] = np.array((122, 106, 76)) * (0.85 + 0.25 * mott[stripe, None])
+    pin = (ds >= 0.055) & (ds < 0.068)
+    col[pin] *= 0.35
+    # seam: dark groove with a lit lip, screw heads every so often
+    groove = du < 0.006
+    col[groove] *= 0.3
+    lip = (u > seam_u + 0.006) & (u < seam_u + 0.012)
+    col[lip] *= 1.35
+    for sv in (0.18, 0.42, 0.66, 0.86):
+        # pixels are ~2x denser along v than round the ring: squash v
+        r = np.hypot((u - seam_u) * 1.0, (v - sv) * 0.5)
+        head = r < 0.018
+        shade = 1.25 - 18.0 * (u - seam_u) - 9.0 * (v - sv)
+        col[head] = np.array((70, 66, 62))[None] * shade[head, None]
+        slot = head & (np.abs(u - seam_u) < 0.003)
+        col[slot] = (18, 16, 16)
+    # cream star on the left flank
+    # about 20 units round the body per u and 12 along it per v near here
+    sx, sy = (u - 0.56) / 0.045, (v - 0.55) / 0.075
+    ang = np.arctan2(sy, sx)
+    rad = np.hypot(sx, sy)
+    # five points: radius follows a triangle wave round the circle, 1 at a tip
+    tip = np.abs(((5 * (ang - np.pi / 2) / (2 * np.pi)) % 1) - 0.5) * 2
+    reach = 0.42 + 0.58 * tip ** 1.6
+    star = rad < reach
+    col[star] = np.array((126, 112, 80)) * (0.9 + 0.2 * mott[star, None])
+    edge = (~star) & (rad < reach + 0.12)
+    col[edge] *= 0.4
+    # tiny gloss flecks in the paint
+    fleck = hash_np(np.floor(u * 900).astype(np.int64), np.floor(v * 900).astype(np.int64), 13) < 0.012
+    col[fleck & ~chipped] *= 1.4
+    px[:] = col
 
-    def brass(x, y, u, v):
-        d = 0.8 + 0.3 * hash01(x, y, 13)
-        return (int(108 * d), int(82 * d), int(34 * d))
+    # brass: brushed round the ring, engraved lines, tarnish in patches
+    px, u, v = region_uv(img, R_BRASS)
+    brush = vnoise(u, v, 2, 300, salt=21) * 0.5 + hash_np(
+        np.zeros(u.shape, np.int64), np.floor(v * 512).astype(np.int64), 22) * 0.5
+    tarn = fbm(u, v, 8, 4, 4, salt=23)
+    col = np.empty(u.shape + (3,))
+    col[:] = (128, 98, 38)
+    col *= (0.88 + 0.18 * brush)[..., None]
+    dark = np.clip((tarn - 0.62) * 3.0, 0, 1)[..., None]
+    col = col * (1 - 0.3 * dark) + np.array((52, 50, 30)) * 0.3 * dark
+    for gv in (0.33, 0.66):
+        g = np.abs(v - gv) < 0.012
+        col[g] *= 0.45
+        col[(v - gv > 0.012) & (v - gv < 0.024)] *= 1.25
+    px[:] = col
 
-    def bulb(x, y, u, v):
-        # bright toxic green, hot spot near the centre of the strip
-        hot = max(0.0, 1.0 - abs(v - 0.5) * 2.2)
-        d = 0.9 + 0.15 * hash01(x, y, 14)
-        return (int((20 + 60 * hot) * d), int((110 + 30 * hot) * d),
-                int((24 + 40 * hot) * d))
+    # goo: toxic green, glowing core, darker swirls and bright veins
+    px, u, v = region_uv(img, R_BULB)
+    swirl = fbm(u + 0.15 * vnoise(u, v, 4, 4, salt=31), v, 6, 6, 4, salt=32)
+    vein = np.clip(1.0 - np.abs(swirl - 0.5) * 18.0, 0, 1)
+    hot = np.clip(1.0 - np.abs(v - 0.5) * 2.2, 0, 1)
+    col = np.empty(u.shape + (3,))
+    col[..., 0] = 16 + 50 * hot
+    col[..., 1] = 96 + 40 * hot
+    col[..., 2] = 20 + 34 * hot
+    col *= (0.75 + 0.4 * swirl)[..., None]
+    col += vein[..., None] * np.array((50, 70, 40))
+    bub = (hash_np(np.floor(u * 40).astype(np.int64), np.floor(v * 40).astype(np.int64), 33) < 0.06) & \
+        (np.hypot(u * 40 % 1 - 0.5, v * 40 % 1 - 0.5) < 0.28)
+    col[bub] += (30, 50, 30)
+    px[:] = col
 
-    def metal(x, y, u, v):
-        d = 0.85 + 0.3 * hash01(x, y, 15)
-        band = 0.85 if (y % 6) == 2 else 1.0
-        g = int(44 * d * band)
-        return (g, g, g + 4)
+    # gunmetal: neck and grip; diamond knurl, wear on the high spots
+    px, u, v = region_uv(img, R_METAL)
+    n = fbm(u, v, 8, 8, 3, salt=41)
+    k1 = np.abs(((u * 48 + v * 48) % 1) - 0.5)
+    k2 = np.abs(((u * 48 - v * 48) % 1) - 0.5)
+    knurl = np.minimum(k1, k2)
+    col = np.empty(u.shape + (3,))
+    g = 40 * (0.8 + 0.4 * n) * (0.65 + 0.7 * np.clip(knurl * 4, 0, 1))
+    col[..., 0] = g
+    col[..., 1] = g
+    col[..., 2] = g + 5
+    px[:] = col
 
-    fill(R_BODY, body)
-    fill(R_BRASS, brass)
-    fill(R_BULB, bulb)
-    fill(R_METAL, metal)
-
-    data = header
-    for y in range(SKIN_H - 1, -1, -1):              # bottom-up
-        for x in range(SKIN_W):
-            r, g, b = img[y][x]
-            data += bytes((b, g, r))
-    return data
+    return tga24(img.reshape(SKIN_H, 2, SKIN_W, 2, 3).mean(axis=(1, 3)))
 
 # ---------------------------------------------------------------- icon
 
@@ -375,6 +436,6 @@ if __name__ == "__main__":
     build_icon().save(PICS_DIR / "w_dumbdumb.png")
     print(f"wrote {PICS_DIR / 'w_dumbdumb.png'}")
     PICKUP_DIR.mkdir(parents=True, exist_ok=True)
-    g = pickup_md2(verts, faces, SKIN_NAME, SKIN_W, SKIN_H)
+    g = pickup_md2(verts, faces, SKIN_NAME, MD2_SKIN_W, MD2_SKIN_H)
     (PICKUP_DIR / "tris.md2").write_bytes(g)
     print(f"wrote {PICKUP_DIR / 'tris.md2'} ({len(g)} bytes, pickup)")

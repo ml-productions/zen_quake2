@@ -23,16 +23,21 @@
 import math
 import struct
 
-from q2gen import ROOT, hash01, nearest_anorm, pickup_md2
+from q2gen import (ROOT, hash01, nearest_anorm, pickup_md2, smooth_rings,
+                   fbm, vnoise, hash_np, region_uv, tga24)
 
 OUT_DIR = ROOT / "baseq2" / "models" / "weapons" / "v_taser"
 PICS_DIR = ROOT / "baseq2" / "pics"
 PICKUP_DIR = ROOT / "baseq2" / "models" / "weapons" / "g_taser"
 
 SKIN_NAME = b"models/weapons/v_taser/skin.tga"
-SKIN_W, SKIN_H = 64, 64
+SKIN_W, SKIN_H = 1024, 1024
+# size written in the md2 header and st table: the engine refuses skins
+# taller than 480 there, but draws with float UVs and takes the real size
+# from the image, so the big skin still loads at full resolution
+MD2_SKIN_W, MD2_SKIN_H = 256, 256
 MAX_SKINNAME = 64
-RING_N = 8
+RING_N = 32
 
 # ---------------------------------------------------------------- helpers
 
@@ -128,9 +133,9 @@ def add_cap(base, outward, region):
     faces.append(wind_cw(idx, uv, outward))
 
 # body: a tall, squared-off yellow housing, tapering slightly at the nose
-body = add_loft([xring( 5.0, GUN_Y, GUN_Z, 1.3, 1.8, e=0.35),
+body = add_loft(smooth_rings([xring( 5.0, GUN_Y, GUN_Z, 1.3, 1.8, e=0.35),
                  xring( 9.5, GUN_Y, GUN_Z, 1.4, 1.9, e=0.35),
-                 xring(14.0, GUN_Y, GUN_Z + 0.2, 1.25, 1.7, e=0.4)], R_BODY)
+                 xring(14.0, GUN_Y, GUN_Z + 0.2, 1.25, 1.7, e=0.4)], 3), R_BODY)
 add_cap(body[0], (-1, 0, 0), R_BODY)
 
 # black dart cartridge clipped on the nose
@@ -189,7 +194,7 @@ def build_md2():
             glcmds += struct.pack("<ffi", uv[k][0], uv[k][1], idx[k])
             num_glcmds += 3
         for k in range(len(idx)):
-            st += struct.pack("<hh", int(uv[k][0]*SKIN_W), int(uv[k][1]*SKIN_H))
+            st += struct.pack("<hh", int(uv[k][0]*MD2_SKIN_W), int(uv[k][1]*MD2_SKIN_H))
         for k in range(1, len(idx) - 1):
             tris += struct.pack("<3h3h", idx[0], idx[k], idx[k+1],
                                 sbase, sbase+k, sbase+k+1)
@@ -219,7 +224,7 @@ def build_md2():
     ofs_end = ofs_glcmds + len(glcmds)
 
     header = struct.pack("<17i",
-        0x32504449, 8, SKIN_W, SKIN_H, framesize,
+        0x32504449, 8, MD2_SKIN_W, MD2_SKIN_H, framesize,
         1, NUM_XYZ, sbase, num_tris, num_glcmds, num_frames,
         ofs_skins, ofs_st, ofs_tris, ofs_frames, ofs_glcmds, ofs_end)
     return header + skins + st + tris + frames + glcmds
@@ -227,54 +232,92 @@ def build_md2():
 # ---------------------------------------------------------------- skin
 
 def build_skin_tga():
-    header = struct.pack("<BBB5B4H2B", 0, 0, 2, 0,0,0,0,0, 0, 0, SKIN_W, SKIN_H, 24, 0)
-    img = [[(60, 60, 62)] * SKIN_W for _ in range(SKIN_H)]
+    import numpy as np
+    # painted at 2x and averaged down, so hard-edged shapes come out smooth
+    img = np.zeros((SKIN_H * 2, SKIN_W * 2, 3))
+    img[:] = (40, 40, 42)
 
-    def fill(region, fn):
-        x0 = int(region[0]*SKIN_W); y0 = int(region[1]*SKIN_H)
-        x1 = int(region[2]*SKIN_W); y1 = int(region[3]*SKIN_H)
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                u = (x - x0) / max(1, x1 - x0 - 1)
-                v = (y - y0) / max(1, y1 - y0 - 1)
-                img[y][x] = fn(x, y, u, v)
+    # the alias pipeline runs intensity x2 + overbright: paint dark.
+    # u runs round each ring starting at the right side (0.25 bottom,
+    # 0.5 left, 0.75 top); v runs back to front.
 
-    # the alias pipeline runs intensity x2 + overbright: paint dark
-    def body(x, y, u, v):
-        d = 0.85 + 0.25 * hash01(x, y, 21)
-        if hash01(x // 2, y // 2, 22) < 0.05:
-            d *= 0.6                                 # scuffs
-        # blue charge strip on the side faces (u wraps round the ring)
-        if abs(v - 0.55) < 0.07 and (0.1 < u < 0.4 or 0.6 < u < 0.9):
-            return (int(20 * d), int(60 * d), int(130 * d))
-        return (int(124 * d), int(100 * d), int(14 * d))
+    # body: safety-yellow housing, worn through on the corners, a blue
+    # segmented charge strip on each flank, hazard chevrons at the nose
+    px, u, v = region_uv(img, R_BODY)
+    mott = fbm(u, v, 8, 4, 4, salt=21)
+    col = np.empty(u.shape + (3,))
+    col[:] = (128, 102, 14)
+    col *= (0.82 + 0.28 * mott)[..., None]
+    # corners of the squared ring sit at u = 1/8, 3/8, 5/8, 7/8
+    corner = np.abs(((u * 4) % 1) - 0.5) * 2          # 1 on a corner
+    chip_n = fbm(u, v, 32, 16, 3, salt=22)
+    worn = chip_n < np.clip((corner - 0.75) * 3.0, 0, 1) * 0.9
+    col[worn] = np.array((62, 60, 58)) * (0.8 + 0.4 * chip_n[worn, None])
+    # scratches: thin bright streaks along the length
+    scr = vnoise(u, v, 256, 3, salt=23)
+    col[(scr > 0.93) & ~worn] *= 1.25
+    # charge strips with a glowing segment every few pixels
+    for cu in (0.0, 0.5):
+        du = np.abs(((u - cu + 0.5) % 1) - 0.5)
+        frame = (du < 0.06) & (v > 0.16) & (v < 0.80)
+        col[frame] = (20, 20, 24)
+        cell = (du < 0.042) & (v > 0.18) & (v < 0.78) & (((v - 0.18) * 40) % 1 < 0.72)
+        glow = (1.0 - du / 0.042)[..., None]
+        col[cell] = (np.array((18, 58, 128)) + np.array((40, 70, 110)) * glow)[cell]
+    # hazard chevrons round the nose
+    nose = v > 0.86
+    chev = ((u * 24 + (v - 0.86) * 18) % 1) < 0.5
+    col[nose & chev] = np.array((22, 22, 22)) * (0.9 + 0.2 * mott[nose & chev, None])
+    # seam between the housing halves along the top and bottom, with screws
+    for su in (0.25, 0.75):
+        du = np.abs(u - su)
+        col[du < 0.005] *= 0.3
+        for sv in (0.08, 0.5, 0.82):
+            r = np.hypot(u - su, (v - sv) * 0.55)
+            head = r < 0.016
+            shade = 1.2 - 16.0 * (u - su) - 8.0 * (v - sv)
+            col[head] = np.array((66, 64, 60))[None] * shade[head, None]
+            col[head & (np.abs(v - sv) < 0.004)] = (16, 16, 16)
+    px[:] = col
 
-    def cart(x, y, u, v):
-        d = 0.8 + 0.4 * hash01(x, y, 23)
-        g = int(22 * d)
-        return (g, g, g + 2)
+    # cartridge: matte black plastic, moulded ribs, white warning band
+    px, u, v = region_uv(img, R_CART)
+    grain = fbm(u, v, 32, 32, 3, salt=31)
+    col = np.empty(u.shape + (3,))
+    g = 20 * (0.8 + 0.4 * grain)
+    col[..., 0] = g
+    col[..., 1] = g
+    col[..., 2] = g + 2
+    rib = ((v * 10) % 1) < 0.12
+    col[rib] *= 1.6
+    band = (v > 0.55) & (v < 0.68)
+    col[band] = np.array((96, 94, 88)) * (0.85 + 0.25 * grain[band, None])
+    px[:] = col
 
-    def copper(x, y, u, v):
-        d = 0.8 + 0.3 * hash01(x, y, 24)
-        return (int(110 * d), int(56 * d), int(30 * d))
+    # copper tubes: brushed copper with verdigris creeping in
+    px, u, v = region_uv(img, R_COPPER)
+    brush = vnoise(u, v, 2, 300, salt=41) * 0.5 + hash_np(
+        np.zeros(u.shape, np.int64), np.floor(v * 512).astype(np.int64), 42) * 0.5
+    ox = np.clip((fbm(u, v, 8, 8, 4, salt=43) - 0.6) * 4.0, 0, 1)[..., None]
+    col = np.empty(u.shape + (3,))
+    col[:] = (118, 58, 30)
+    col *= (0.85 + 0.25 * brush)[..., None]
+    col = col * (1 - 0.6 * ox) + np.array((40, 80, 62)) * 0.6 * ox
+    px[:] = col
 
-    def grip(x, y, u, v):
-        d = 0.85 + 0.3 * hash01(x, y, 25)
-        ridge = 0.7 if (y % 4) == 1 else 1.0         # rubber grip ridges
-        g = int(30 * d * ridge)
-        return (g, g, g)
+    # grip: rubber with a raised diamond pattern
+    px, u, v = region_uv(img, R_GRIP)
+    n = fbm(u, v, 16, 16, 3, salt=51)
+    d = np.abs(((u * 32) % 1) - 0.5) + np.abs(((v * 24) % 1) - 0.5)
+    raised = np.clip((0.55 - d) * 6.0, 0, 1)
+    col = np.empty(u.shape + (3,))
+    g = 22 * (0.85 + 0.3 * n) * (0.75 + 0.55 * raised)
+    col[..., 0] = g
+    col[..., 1] = g
+    col[..., 2] = g
+    px[:] = col
 
-    fill(R_BODY, body)
-    fill(R_CART, cart)
-    fill(R_COPPER, copper)
-    fill(R_GRIP, grip)
-
-    data = header
-    for y in range(SKIN_H - 1, -1, -1):              # bottom-up
-        for x in range(SKIN_W):
-            r, g, b = img[y][x]
-            data += bytes((b, g, r))
-    return data
+    return tga24(img.reshape(SKIN_H, 2, SKIN_W, 2, 3).mean(axis=(1, 3)))
 
 # ---------------------------------------------------------------- icon
 
@@ -308,6 +351,6 @@ if __name__ == "__main__":
     build_icon().save(PICS_DIR / "w_taser.png")
     print(f"wrote {PICS_DIR / 'w_taser.png'}")
     PICKUP_DIR.mkdir(parents=True, exist_ok=True)
-    g = pickup_md2(verts, faces, SKIN_NAME, SKIN_W, SKIN_H)
+    g = pickup_md2(verts, faces, SKIN_NAME, MD2_SKIN_W, MD2_SKIN_H)
     (PICKUP_DIR / "tris.md2").write_bytes(g)
     print(f"wrote {PICKUP_DIR / 'tris.md2'} ({len(g)} bytes, pickup)")
