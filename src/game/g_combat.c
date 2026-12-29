@@ -94,7 +94,7 @@ qboolean CanDamage (edict_t *targ, edict_t *inflictor)
 static const char *machine_monsters[] = {
 	"monster_tank",			// also matches monster_tank_commander
 	"monster_supertank", "monster_boss2", "monster_jorg", "monster_makron",
-	"monster_flyer", "monster_hover", "monster_floater", NULL
+	"monster_flyer", "monster_hover", "monster_floater", "monster_drone", NULL
 };
 
 static qboolean MonsterIsMachine (edict_t *ent)

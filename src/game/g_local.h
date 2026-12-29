@@ -726,6 +726,7 @@ void monster_think (edict_t *self);
 void walkmonster_start (edict_t *self);
 void swimmonster_start (edict_t *self);
 void flymonster_start (edict_t *self);
+void G_LeadTarget (edict_t *self, vec3_t start, vec3_t dir, int speed);
 void AttackFinished (edict_t *self, float time);
 void monster_death_use (edict_t *self);
 void M_CatagorizePosition (edict_t *ent);

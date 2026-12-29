@@ -304,6 +304,80 @@ void Cmd_Give_f (edict_t *ent)
 
 /*
 ==================
+Cmd_Spawn_f
+
+spawn <monster>: cheat -- put a monster in front of the player, e.g.
+"spawn drone" or "spawn monster_tank". The "monster_" prefix is optional.
+Same rules as give: always in single player, needs cheats in deathmatch.
+==================
+*/
+void Cmd_Spawn_f (edict_t *ent)
+{
+	char		classname[64];
+	const char	*name;
+	edict_t		*m;
+	vec3_t		forward, end;
+	vec3_t		box_mins = {-24, -24, -24}, box_maxs = {24, 24, 40};
+	trace_t		tr;
+	float		saved_dm;
+	int			i;
+
+	if (deathmatch->value && !sv_cheats->value)
+	{
+		gi.cprintf (ent, PRINT_HIGH, "You must run the server with '+set cheats 1' to enable this command.\n");
+		return;
+	}
+	if (gi.argc () < 2)
+	{
+		gi.cprintf (ent, PRINT_HIGH, "usage: spawn <monster>   e.g. spawn drone\n");
+		return;
+	}
+
+	name = gi.argv (1);
+	if (Q_strncasecmp ((char *)name, "monster_", 8))
+		Com_sprintf (classname, sizeof (classname), "monster_%s", name);
+	else
+		Com_sprintf (classname, sizeof (classname), "%s", name);
+	for (i = 0; classname[i]; i++)
+		if (classname[i] >= 'A' && classname[i] <= 'Z')
+			classname[i] += 'a' - 'A';
+
+	// a clear spot up to 128 units ahead, sized for a big monster
+	AngleVectors (ent->client->v_angle, forward, NULL, NULL);
+	forward[2] = 0;
+	VectorNormalize (forward);
+	VectorMA (ent->s.origin, 128, forward, end);
+	tr = gi.trace (ent->s.origin, box_mins, box_maxs, end, ent, MASK_MONSTERSOLID);
+
+	m = G_Spawn ();
+	VectorCopy (tr.endpos, m->s.origin);
+	m->s.angles[YAW] = ent->client->v_angle[YAW] + 180;	// facing the player
+	m->classname = G_CopyString (classname);
+
+	// monster spawn functions bail out in deathmatch (see g_waves.c)
+	saved_dm = deathmatch->value;
+	deathmatch->value = 0;
+	ED_CallSpawn (m);
+	deathmatch->value = saved_dm;
+
+	if (!m->inuse)
+		return;		// the spawn function refused and freed it
+	if (!(m->svflags & SVF_MONSTER))
+	{
+		gi.cprintf (ent, PRINT_HIGH, "unknown monster: %s\n", classname);
+		G_FreeEdict (m);
+		return;
+	}
+	tr = gi.trace (m->s.origin, m->mins, m->maxs, m->s.origin, m, MASK_MONSTERSOLID);
+	if (tr.startsolid)
+	{
+		gi.cprintf (ent, PRINT_HIGH, "no room for %s here\n", classname);
+		G_FreeEdict (m);
+	}
+}
+
+/*
+==================
 Cmd_God_f
 
 Sets client to godmode
@@ -962,6 +1036,8 @@ void ClientCommand (edict_t *ent)
 		Cmd_Drop_f (ent);
 	else if (Q_stricmp (cmd, "give") == 0)
 		Cmd_Give_f (ent);
+	else if (Q_stricmp (cmd, "spawn") == 0)
+		Cmd_Spawn_f (ent);
 	else if (Q_stricmp (cmd, "god") == 0)
 		Cmd_God_f (ent);
 	else if (Q_stricmp (cmd, "notarget") == 0)

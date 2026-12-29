@@ -135,6 +135,7 @@ void SP_monster_flipper (edict_t *self);
 void SP_monster_chick (edict_t *self);
 void SP_monster_parasite (edict_t *self);
 void SP_monster_flyer (edict_t *self);
+void SP_monster_drone (edict_t *self);
 void SP_monster_brain (edict_t *self);
 void SP_monster_floater (edict_t *self);
 void SP_monster_hover (edict_t *self);
@@ -256,6 +257,7 @@ spawn_t	spawns[] = {
 	{"monster_chick", SP_monster_chick},
 	{"monster_parasite", SP_monster_parasite},
 	{"monster_flyer", SP_monster_flyer},
+	{"monster_drone", SP_monster_drone},
 	{"monster_brain", SP_monster_brain},
 	{"monster_floater", SP_monster_floater},
 	{"monster_hover", SP_monster_hover},

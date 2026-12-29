@@ -37,7 +37,7 @@ static wavestate_t	wave;
 
 // monster rosters by difficulty
 static char *roster_easy[]  = { "monster_soldier_light", "monster_soldier" };
-static char *roster_med[]   = { "monster_soldier_ss", "monster_infantry", "monster_gunner", "monster_parasite" };
+static char *roster_med[]   = { "monster_soldier_ss", "monster_infantry", "monster_gunner", "monster_parasite", "monster_drone" };
 static char *roster_hard[]  = { "monster_berserk", "monster_gladiator", "monster_mutant", "monster_chick" };
 static char *roster_elite[] = { "monster_gunner", "monster_medic", "monster_gladiator", "monster_tank" };
 
@@ -48,9 +48,9 @@ static char *WavePickClass (int w)
 	if (w <= 2)
 		return roster_easy[rand() % 2];
 	if (w <= 5)
-		return (r < 55) ? roster_easy[rand() % 2] : roster_med[rand() % 4];
+		return (r < 55) ? roster_easy[rand() % 2] : roster_med[rand() % (int)(sizeof (roster_med) / sizeof (roster_med[0]))];
 	if (w <= 9)
-		return (r < 35) ? roster_med[rand() % 4] : roster_hard[rand() % 4];
+		return (r < 35) ? roster_med[rand() % (int)(sizeof (roster_med) / sizeof (roster_med[0]))] : roster_hard[rand() % 4];
 	return (r < 45) ? roster_hard[rand() % 4] : roster_elite[rand() % 4];
 }
 

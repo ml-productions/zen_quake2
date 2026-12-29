@@ -64,7 +64,7 @@ caller built into dir (the shift is applied to the aim POINT, not the
 aim itself). Skill-scaled: easy keeps id's fire-at-where-you-were.
 =================
 */
-static void G_LeadTarget (edict_t *self, vec3_t start, vec3_t dir, int speed)
+void G_LeadTarget (edict_t *self, vec3_t start, vec3_t dir, int speed)
 {
 	vec3_t	end, v;
 	float	d, scale;
