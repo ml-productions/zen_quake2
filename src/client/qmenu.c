@@ -59,6 +59,7 @@ extern viddef_t viddef;
 #define FIELD_EDGE			6		// text field border
 #define FIELD_EDGE_FOCUS	14		// ... while it has the cursor
 #define ROW_HILITE			3		// bar behind the selected row
+#define CHECK_MARK			15		// filled square in a ticked checkbox
 
 #define SLIDER_RANGE 10
 
@@ -685,6 +686,13 @@ void SpinControl_DoSlide( menulist_s *s, int dir )
 		s->generic.callback( s );
 }
 
+// a plain no/yes choice is shown as a checkbox instead of "< yes >"
+static qboolean SpinControl_IsCheckbox( const menulist_s *s )
+{
+	return s->itemnames && s->itemnames[0] && s->itemnames[1] && !s->itemnames[2]
+		&& !strcmp( s->itemnames[0], "no" ) && !strcmp( s->itemnames[1], "yes" );
+}
+
 void SpinControl_Draw( menulist_s *s )
 {
 	char buffer[100];
@@ -694,6 +702,21 @@ void SpinControl_Draw( menulist_s *s )
 		Menu_DrawStringR2LDark( s->generic.x + s->generic.parent->x + LCOLUMN_OFFSET, 
 							s->generic.y + s->generic.parent->y, 
 							s->generic.name );
+	}
+	if ( SpinControl_IsCheckbox( s ) )
+	{
+		int bx = RCOLUMN_OFFSET + s->generic.x + s->generic.parent->x;
+		int by = s->generic.y + s->generic.parent->y;
+		int edge = ( Menu_ItemAtCursor( s->generic.parent ) == s ) ? FIELD_EDGE_FOCUS : FIELD_EDGE;
+
+		Draw_Fill( bx, by, 8, 8, FIELD_WELL );
+		Draw_Fill( bx, by, 8, 1, edge );
+		Draw_Fill( bx, by + 7, 8, 1, edge );
+		Draw_Fill( bx, by, 1, 8, edge );
+		Draw_Fill( bx + 7, by, 1, 8, edge );
+		if ( s->curvalue )
+			Draw_Fill( bx + 2, by + 2, 4, 4, CHECK_MARK );
+		return;
 	}
 	{	// < value > : the arrows are what the mouse clicks
 		const char *v = s->itemnames[s->curvalue];
@@ -794,6 +817,8 @@ static qboolean Item_Rect( menucommon_s *it, int *x0, int *y0, int *x1, int *y1 
 			}
 			*x0 = namelen ? label : bx;
 			*x1 = bx + RCOLUMN_OFFSET + maxlen * 8 + 16;
+			if ( SpinControl_IsCheckbox( ( menulist_s * ) it ) )
+				*x1 = bx + RCOLUMN_OFFSET + 8 + 4;
 		}
 		return true;
 	}
@@ -856,7 +881,9 @@ void Menu_MouseSpin( menulist_s *s, int x )
 	if ( !n )
 		return;
 
-	if ( x >= bx && x < bx + RCOLUMN_OFFSET - 2 )	// on the '<'
+	if ( SpinControl_IsCheckbox( s ) )
+		s->curvalue = !s->curvalue;	// anywhere on a checkbox toggles it
+	else if ( x >= bx && x < bx + RCOLUMN_OFFSET - 2 )	// on the '<'
 		s->curvalue = ( s->curvalue > 0 ) ? s->curvalue - 1 : 0;
 	else
 		s->curvalue = ( s->curvalue + 1 < n ) ? s->curvalue + 1 : 0;
