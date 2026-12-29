@@ -434,6 +434,8 @@ typedef struct
 	void		(*endfunc)(edict_t *self);
 } mmove_t;
 
+#define NAV_PATH_LEN	24		// route nodes a monster keeps (g_nav.c)
+
 typedef struct
 {
 	mmove_t		*currentmove;
@@ -469,6 +471,23 @@ typedef struct
 
 	float		fallback_time;	// wounded retreat ends (AI_FALLBACK)
 	float		fallback_yaw;	// retreat heading (picked toward cover)
+
+	// converted allies (g_ally.c): out-of-sight hunting and idle wander
+	float		ally_check_time;	// next stuck check while hunting
+	vec3_t		ally_check_pos;		// where it stood at the last check
+	int			ally_skip[3];		// edict numbers of targets it got stuck on
+	float		ally_skip_until[3];	// ... each ignored until then
+	float		ally_wander_time;	// pick a new wander heading after this
+
+	// route over the nav graph (g_nav.c)
+	short		nav_path[NAV_PATH_LEN];	// node numbers, next one at nav_pos
+	int			nav_len, nav_pos;
+	int			nav_gen;			// graph build the route belongs to
+	int			nav_side;			// which way blocked steps fan first
+	int			nav_direct;			// straight walk to the goal was clear
+	float		nav_check_time;		// next straight-walk / shortcut test
+	float		nav_repath_time;	// next route refresh
+	vec3_t		nav_goal_pos;		// where the goal was when routed
 } monsterinfo_t;
 
 
@@ -550,6 +569,7 @@ extern	cvar_t	*password;
 extern	cvar_t	*spectator_password;
 extern	cvar_t	*g_select_empty;
 extern	cvar_t	*ai_enhanced;
+extern	cvar_t	*ai_nav;
 extern	cvar_t	*dedicated;
 
 extern	cvar_t	*filterban;
@@ -786,6 +806,15 @@ void fire_convert (edict_t *self, vec3_t start, vec3_t dir, int speed);
 qboolean Ally_FindTarget (edict_t *self);
 qboolean Ally_Idle (edict_t *self, float dist, qboolean walking);
 void Ally_Follow (edict_t *self, float dist);
+qboolean Ally_Hunt (edict_t *self, float dist);
+
+//
+// g_nav.c
+//
+void Nav_Init (void);
+void Nav_RunFrame (void);
+qboolean Nav_MoveToGoal (edict_t *ent, edict_t *goal, float dist);
+qboolean Nav_Steer (edict_t *ent, float yaw, float dist);
 qboolean Hostile_SpotAlly (edict_t *self);
 void Taser_Shoot (edict_t *ent, vec3_t start, vec3_t forward, vec3_t right, vec3_t up);
 qboolean Taser_Maintain (edict_t *ent, vec3_t start, vec3_t forward);

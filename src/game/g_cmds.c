@@ -268,9 +268,26 @@ void Cmd_Give_f (edict_t *ent)
 	{
 		name = gi.argv(1);
 		it = FindItem (name);
-		if (!it)
+	}
+	if (!it)
+	{
+		// accept a unique prefix of the pickup name ("give dumb dumb")
+		char	*full = gi.args();
+		int		len = (int)strlen(full);
+		int		matches = 0;
+		gitem_t	*cand;
+
+		for (i=0, cand=itemlist ; len && i<game.num_items ; i++, cand++)
 		{
-			gi.cprintf (ent, PRINT_HIGH, "unknown item\n");
+			if (cand->pickup_name && !Q_strncasecmp(cand->pickup_name, full, len))
+			{
+				it = cand;
+				matches++;
+			}
+		}
+		if (matches != 1)
+		{
+			gi.cprintf (ent, PRINT_HIGH, matches ? "ambiguous item name\n" : "unknown item\n");
 			return;
 		}
 	}

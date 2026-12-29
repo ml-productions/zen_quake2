@@ -198,6 +198,7 @@ void InitGame (void)
 	// port: smarter monsters (alert shouts, search, aim leading, morale);
 	// 0 restores the stock id brain for comparison
 	ai_enhanced = gi.cvar ("ai_enhanced", "1", CVAR_ARCHIVE);
+	ai_nav = gi.cvar ("ai_nav", "1", CVAR_ARCHIVE);
 
 	run_pitch = gi.cvar ("run_pitch", "0.002", 0);
 	run_roll = gi.cvar ("run_roll", "0.005", 0);

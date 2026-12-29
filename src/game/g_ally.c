@@ -19,8 +19,12 @@
 #include "g_local.h"
 
 #define ALLY_SIGHT_RANGE	1024
-#define ALLY_FOLLOW_NEAR	160		// close enough to the owner: stop
+#define ALLY_FOLLOW_NEAR	160		// close enough to the owner: wander about
 #define ALLY_FOLLOW_FAR		256		// idle ally further than this catches up
+#define ALLY_HUNT_RANGE		3072	// goes looking for hostiles out of sight this far
+#define ALLY_STUCK_TIME		2.0f	// hunting: progress check interval
+#define ALLY_STUCK_DIST		48		// ... moved less than this means stuck
+#define ALLY_SKIP_TIME		15.0f	// a target it got stuck on is ignored this long
 
 #define TASER_RANGE			600		// dart reach
 #define TASER_SNAP			750		// wires snap past this
@@ -232,10 +236,131 @@ static float LeaderDistance (edict_t *self)
 	return VectorLength (v);
 }
 
+static qboolean Ally_Skipped (edict_t *self, int num)
+{
+	int	j;
+
+	for (j = 0; j < 3; j++)
+		if (self->monsterinfo.ally_skip[j] == num
+			&& level.time < self->monsterinfo.ally_skip_until[j])
+			return true;
+	return false;
+}
+
+// remember an unreachable target, overwriting the oldest entry
+static void Ally_Skip (edict_t *self, int num)
+{
+	int	j, oldest = 0;
+
+	for (j = 1; j < 3; j++)
+		if (self->monsterinfo.ally_skip_until[j] < self->monsterinfo.ally_skip_until[oldest])
+			oldest = j;
+	self->monsterinfo.ally_skip[oldest] = num;
+	self->monsterinfo.ally_skip_until[oldest] = level.time + ALLY_SKIP_TIME;
+}
+
+// nearest live hostile within ALLY_HUNT_RANGE, seen or not, skipping one it
+// recently got stuck trying to reach
+static edict_t *Ally_HuntTarget (edict_t *self)
+{
+	edict_t	*e, *best = NULL;
+	float	bestd = ALLY_HUNT_RANGE, d;
+	vec3_t	v;
+	int		i;
+
+	for (i = (int)maxclients->value + 1; i < globals.num_edicts; i++)
+	{
+		e = &g_edicts[i];
+		if (e == self || !IsHostileMonster (e))
+			continue;
+		if (Ally_Skipped (self, i))
+			continue;
+		VectorSubtract (e->s.origin, self->s.origin, v);
+		d = VectorLength (v);
+		if (d < bestd)
+		{
+			bestd = d;
+			best = e;
+		}
+	}
+	return best;
+}
+
+/*
+Ally_Hunt: nothing in view, so go looking.  Heads for the nearest hostile
+even through walls (M_MoveToGoal steers round what it can); if it stops
+making progress it gives that one up for a while and tries another.
+Returns false when there is nobody left to hunt.
+*/
+qboolean Ally_Hunt (edict_t *self, float dist)
+{
+	edict_t	*t;
+	vec3_t	v;
+
+	if (!(self->monsterinfo.aiflags & AI_ALLY))
+		return false;
+
+	t = self->enemy;
+	if (!t || !IsHostileMonster (t))
+	{
+		t = Ally_HuntTarget (self);
+		if (!t)
+		{
+			self->enemy = NULL;
+			return false;
+		}
+		self->monsterinfo.ally_check_time = 0;
+	}
+
+	if (level.time >= self->monsterinfo.ally_check_time)
+	{
+		VectorSubtract (self->s.origin, self->monsterinfo.ally_check_pos, v);
+		if (self->monsterinfo.ally_check_time && VectorLength (v) < ALLY_STUCK_DIST)
+		{	// wedged: leave this one and pick again next frame
+			Ally_Skip (self, (int)(t - g_edicts));
+			self->monsterinfo.ally_check_time = 0;
+			self->enemy = NULL;
+			return Ally_HuntTarget (self) != NULL;
+		}
+		VectorCopy (self->s.origin, self->monsterinfo.ally_check_pos);
+		self->monsterinfo.ally_check_time = level.time + ALLY_STUCK_TIME;
+	}
+
+	self->enemy = t;
+	self->goalentity = t;
+	VectorSubtract (t->s.origin, self->s.origin, v);
+	self->ideal_yaw = vectoyaw (v);
+	if (dist)
+		M_MoveToGoal (self, dist);
+	return true;
+}
+
+// nobody to fight and the owner is close: mill about near them rather than
+// stand still, turning when blocked or every couple of seconds
+static void Ally_Wander (edict_t *self, float dist)
+{
+	vec3_t	v;
+
+	if (level.time >= self->monsterinfo.ally_wander_time)
+	{
+		self->ideal_yaw = random () * 360;
+		if (self->owner && self->owner->inuse && LeaderDistance (self) > ALLY_FOLLOW_NEAR * 0.6f)
+		{	// drifting away: bend back toward the owner
+			VectorSubtract (self->owner->s.origin, self->s.origin, v);
+			self->ideal_yaw = vectoyaw (v) + crandom () * 70;
+		}
+		self->monsterinfo.ally_wander_time = level.time + 1.0f + 2.0f * random ();
+	}
+	M_ChangeYaw (self);
+	if (dist && !M_walkmove (self, self->s.angles[YAW], dist))
+		self->monsterinfo.ally_wander_time = 0;		// blocked: new heading
+}
+
 /*
 Ally_Idle: hooked at the top of ai_stand and ai_walk.  Returns true when it
-handled the frame: attacks a hostile if one is in view, otherwise trots
-after the owner when they have wandered off, and stands by when close.
+handled the frame.  An ally never waits: it attacks a hostile in view, goes
+hunting one out of view, trots after the owner when left behind, and
+otherwise wanders about near them.
 */
 qboolean Ally_Idle (edict_t *self, float dist, qboolean walking)
 {
@@ -245,21 +370,27 @@ qboolean Ally_Idle (edict_t *self, float dist, qboolean walking)
 	if (Ally_FindTarget (self))
 		return true;
 
-	if (LeaderDistance (self) > ALLY_FOLLOW_FAR)
+	if (Ally_Hunt (self, 0) || LeaderDistance (self) > ALLY_FOLLOW_FAR)
 	{
-		self->goalentity = self->owner;
+		if (!self->enemy)
+			self->goalentity = self->owner;
+		self->monsterinfo.pausetime = 0;
 		self->monsterinfo.run (self);
+		return true;
 	}
-	else if (walking)
-		self->monsterinfo.stand (self);
-	else if (dist)
-		M_walkmove (self, self->s.angles[YAW], dist);
+
+	if (!walking && self->monsterinfo.walk)
+	{
+		self->monsterinfo.walk (self);	// standing about: get moving
+		return true;
+	}
+	Ally_Wander (self, dist);
 	return true;
 }
 
 /*
-Ally_Follow: ai_run for an ally with nothing to shoot.  Chase the owner
-and stop once close.
+Ally_Follow: ai_run for an ally with nothing in view.  Hunt first; with no
+hostiles left, chase the owner and switch to wandering once close.
 */
 void Ally_Follow (edict_t *self, float dist)
 {
@@ -267,12 +398,16 @@ void Ally_Follow (edict_t *self, float dist)
 
 	if (Ally_FindTarget (self))
 		return;
+	if (Ally_Hunt (self, dist))
+		return;
 
 	if (LeaderDistance (self) < ALLY_FOLLOW_NEAR)
 	{
 		self->goalentity = NULL;
-		self->monsterinfo.pausetime = level.time + 100000000;
-		self->monsterinfo.stand (self);
+		if (self->monsterinfo.walk)
+			self->monsterinfo.walk (self);
+		else
+			Ally_Wander (self, dist);
 		return;
 	}
 
@@ -283,8 +418,11 @@ void Ally_Follow (edict_t *self, float dist)
 }
 
 /*
-Hostile_SpotAlly: an idle hostile monster that sees an ally nearby attacks
-it.  Staggered per entity so each monster only scans twice a second.
+Hostile_SpotAlly: a hostile monster that sees an ally goes for it.  An idle
+one takes any ally in view; one already after a player switches when it
+can't see the player or the ally is clearly closer (the player becomes its
+oldenemy, so it comes back once the ally is dead).  Staggered per entity so
+each monster only scans twice a second.
 */
 qboolean Hostile_SpotAlly (edict_t *self)
 {
@@ -292,12 +430,21 @@ qboolean Hostile_SpotAlly (edict_t *self)
 	float	bestd = ALLY_SIGHT_RANGE, d;
 	vec3_t	v;
 	int		i;
+	qboolean	awake;
 
-	if (self->enemy
-		|| (self->monsterinfo.aiflags & (AI_GOOD_GUY | AI_ALLY | AI_COMBAT_POINT)))
+	if (self->monsterinfo.aiflags & (AI_GOOD_GUY | AI_ALLY | AI_COMBAT_POINT))
 		return false;
+	if (self->enemy && !self->enemy->client)
+		return false;		// already fighting a monster
 	if ((level.framenum + (int)(self - g_edicts)) % 5)
 		return false;
+
+	awake = (self->enemy != NULL);
+	if (awake && self->enemy->inuse && visible (self, self->enemy))
+	{
+		VectorSubtract (self->enemy->s.origin, self->s.origin, v);
+		bestd = VectorLength (v) * 0.75f;
+	}
 
 	for (i = (int)maxclients->value + 1; i < globals.num_edicts; i++)
 	{
@@ -308,8 +455,8 @@ qboolean Hostile_SpotAlly (edict_t *self)
 		d = VectorLength (v);
 		if (d >= bestd)
 			continue;
-		if (d > 300 && !infront (self, e))
-			continue;
+		if (!awake && d > 300 && !infront (self, e))
+			continue;		// a dozing monster only notices what's ahead
 		if (!visible (self, e))
 			continue;
 		bestd = d;
@@ -319,9 +466,11 @@ qboolean Hostile_SpotAlly (edict_t *self)
 	if (!best)
 		return false;
 
+	if (awake)
+		self->oldenemy = self->enemy;
 	self->enemy = best;
 	FoundTarget (self);
-	if (self->monsterinfo.sight)
+	if (!awake && self->monsterinfo.sight)
 		self->monsterinfo.sight (self, self->enemy);
 	return true;
 }

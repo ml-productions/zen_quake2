@@ -891,13 +891,17 @@ qboolean M_CheckAttack (edict_t *self)
 	else if (skill->value >= 2)
 		chance *= 2;
 
+	// the converter leaves its victims spoiling for a fight
+	if (self->monsterinfo.aiflags & AI_ALLY)
+		chance *= 3;
+
 	if (random () < chance)
 	{
 		// pack volley stagger: only a couple of monsters may open ranged
 		// fire in any window, so a group pours sustained fire instead of
 		// one synchronized alpha strike (bosses are exempt)
 		if (ai_enhanced->value
-			&& !(self->monsterinfo.aiflags & AI_FEARLESS))
+			&& !(self->monsterinfo.aiflags & (AI_FEARLESS | AI_ALLY)))
 		{
 			if (level.time >= level.volley_time)
 			{
@@ -909,7 +913,8 @@ qboolean M_CheckAttack (edict_t *self)
 			level.volley_count++;
 		}
 		self->monsterinfo.attack_state = AS_MISSILE;
-		self->monsterinfo.attack_finished = level.time + 2*random();
+		self->monsterinfo.attack_finished = level.time
+			+ ((self->monsterinfo.aiflags & AI_ALLY) ? 1 : 2) * random ();
 		return true;
 	}
 
@@ -1159,7 +1164,12 @@ void ai_run (edict_t *self, float dist)
 	if (ai_burning_panic (self, dist))
 		return;
 
-	// an ally whose target is gone heads back to its owner
+	// a hostile after the player turns on a converted monster that gets
+	// in its face (Hostile_SpotAlly throttles itself)
+	if (!(self->monsterinfo.aiflags & AI_ALLY) && self->enemy && self->enemy->client)
+		Hostile_SpotAlly (self);
+
+	// an ally whose target is gone hunts the next one (or rejoins its owner)
 	if ((self->monsterinfo.aiflags & AI_ALLY)
 		&& (!self->enemy || !self->enemy->inuse || self->enemy->health <= 0
 			|| (self->enemy->svflags & SVF_DEADMONSTER)))
@@ -1270,11 +1280,10 @@ void ai_run (edict_t *self, float dist)
 		return;
 	}
 
-	// an ally that lost sight of its target doesn't track it down the
-	// player trail: it regroups with its owner and picks the next one
+	// an ally that lost sight of its target goes after it directly (or
+	// whoever else is nearest) instead of following the player trail
 	if (self->monsterinfo.aiflags & AI_ALLY)
 	{
-		self->enemy = NULL;
 		Ally_Follow (self, dist);
 		return;
 	}

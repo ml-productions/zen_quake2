@@ -162,38 +162,128 @@ static void WaveFacePlayer (edict_t *m, edict_t *player)
 	m->s.angles[YAW] = vectoyaw (dir);
 }
 
+/*
+WavePlaceMonster: DM spots are sized for a player and some sit against
+brushes, so a monster's box dropped on one can start inside the world.
+Quake II never moves an entity that starts in solid, so it hung there in
+mid-air for the rest of the game and its wave could never clear.  Try the
+spot, a little higher, then rings around it (each in plain view of the
+spot so it isn't through a wall), and stand the monster on the floor
+under the first box that fits.
+*/
+// in the way of a new monster: anything solid except a player, which
+// KillBox clears.  Monsters block too, so two picks of the same spot
+// spread out instead of the second telefragging the first.  The DM spawn
+// pads count: in deathmatch every info_player_deathmatch is a solid 64x64
+// teleporter pad that nothing can telefrag, and a monster dropped inside
+// one never moved again.
+static qboolean WaveBlocked (trace_t *tr)
+{
+	if (!tr->startsolid && !tr->allsolid)
+		return false;
+	return !(tr->ent && tr->ent->client);
+}
+
+static qboolean WavePlaceMonster (edict_t *m, vec3_t spot)
+{
+	static const float	rings[4] = {0, 40, 80, 120};
+	int		mask = MASK_MONSTERSOLID;
+	int		r, k, h;
+	float	a;
+	vec3_t	p, end, feet;
+	trace_t	tr;
+
+	for (r = 0; r < 4; r++)
+		for (k = 0; k < (r ? 8 : 1); k++)
+			for (h = 0; h < 3; h++)
+			{
+				a = k * (M_PI / 4);
+				p[0] = spot[0] + cos (a) * rings[r];
+				p[1] = spot[1] + sin (a) * rings[r];
+				p[2] = spot[2] + 17 + h * 24;
+
+				tr = gi.trace (p, m->mins, m->maxs, p, m, mask);
+				if (WaveBlocked (&tr))
+					continue;
+				if (r)
+				{
+					tr = gi.trace (spot, NULL, NULL, p, m, MASK_SOLID);
+					if (tr.fraction < 1.0f)
+						continue;
+				}
+				if (m->flags & (FL_FLY | FL_SWIM))
+				{	// flyers hover where they fit
+					VectorCopy (p, m->s.origin);
+					return true;
+				}
+
+				// down to the floor (or a pad's top); a player underneath is
+				// passed through (KillBox), anything else is stood on
+				VectorCopy (p, end);
+				end[2] -= 512;
+				tr = gi.trace (p, m->mins, m->maxs, end, m, mask);
+				if (tr.ent && tr.ent->client)
+					tr = gi.trace (p, m->mins, m->maxs, end, tr.ent, mask);
+				if (tr.startsolid || tr.fraction == 1.0f)
+					continue;		// nothing to stand on
+				{
+					trace_t	fit = gi.trace (tr.endpos, m->mins, m->maxs, tr.endpos, m, mask);
+					if (WaveBlocked (&fit))
+						continue;
+				}
+				VectorCopy (tr.endpos, feet);
+				feet[2] += m->mins[2] + 1;
+				if (gi.pointcontents (feet) & (CONTENTS_LAVA | CONTENTS_SLIME))
+					continue;
+
+				VectorCopy (tr.endpos, m->s.origin);
+				return true;
+			}
+	return false;
+}
+
 static edict_t *WaveSpawnMonster (edict_t *player, char *classname)
 {
 	vec3_t	spot;
 	edict_t	*m;
+	int		attempt;
 
-	if (!WavePickSpot (player, spot))
+	for (attempt = 0; ; attempt++)
 	{
-		gi.dprintf ("WAVE: no spawn spot for %s\n", classname);
-		return NULL;
-	}
+		if (attempt == 4 || !WavePickSpot (player, spot))
+		{
+			gi.dprintf ("WAVE: no spawn spot for %s\n", classname);
+			return NULL;
+		}
 
-	m = G_Spawn ();
-	m->classname = classname;			// literal, persists
-	VectorCopy (spot, m->s.origin);
-	m->s.origin[2] += 16;				// nudge up so they drop cleanly to floor
+		m = G_Spawn ();
+		m->classname = classname;			// literal, persists
+		VectorCopy (spot, m->s.origin);
+		m->s.origin[2] += 16;
 
-	memset (&st, 0, sizeof(st));		// no leftover spawn-temp keys
-	m->spawnflags = 0;
+		memset (&st, 0, sizeof(st));		// no leftover spawn-temp keys
+		m->spawnflags = 0;
 
-	// Each monster's SP_ function bails out if deathmatch is set. ED_CallSpawn
-	// is synchronous, so briefly clear deathmatch across the spawn call, then
-	// restore it (players still respawn as normal on later frames).
-	{
-		float	saved_dm = deathmatch->value;
-		deathmatch->value = 0;
-		ED_CallSpawn (m);
-		deathmatch->value = saved_dm;
-	}
-	if (!m->inuse)
-	{
-		gi.dprintf ("WAVE: %s freed itself after spawn\n", classname);
-		return NULL;
+		// Each monster's SP_ function bails out if deathmatch is set.
+		// ED_CallSpawn is synchronous, so briefly clear deathmatch across the
+		// spawn call, then restore it (players still respawn as normal on
+		// later frames).
+		{
+			float	saved_dm = deathmatch->value;
+			deathmatch->value = 0;
+			ED_CallSpawn (m);
+			deathmatch->value = saved_dm;
+		}
+		if (!m->inuse)
+		{
+			gi.dprintf ("WAVE: %s freed itself after spawn\n", classname);
+			return NULL;
+		}
+
+		// its box is known now: find room for it, or try another DM spot
+		if (WavePlaceMonster (m, spot))
+			break;
+		G_FreeEdict (m);
 	}
 
 	WaveFacePlayer (m, player);

@@ -531,6 +531,10 @@ void M_MoveToGoal (edict_t *ent, float dist)
 	if (ent->enemy &&  SV_CloseEnough (ent, ent->enemy, dist) )
 		return;
 
+	// walkers route over the nav graph (g_nav.c)
+	if (Nav_MoveToGoal (ent, goal, dist))
+		return;
+
 // bump around...
 	if ( (rand()&3)==1 || !SV_StepDirection (ent, ent->ideal_yaw, dist))
 	{

@@ -51,6 +51,7 @@ cvar_t	*maxspectators;
 cvar_t	*maxentities;
 cvar_t	*g_select_empty;
 cvar_t	*ai_enhanced;
+cvar_t	*ai_nav;
 cvar_t	*dedicated;
 
 cvar_t	*filterban;
@@ -412,6 +413,9 @@ void G_RunFrame (void)
 
 		G_RunEntity (ent);
 	}
+
+	// breadcrumbs for the monster nav graph
+	Nav_RunFrame ();
 
 	// nemesis wave-survival mode
 	Wave_RunFrame ();
